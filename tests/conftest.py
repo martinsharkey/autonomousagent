@@ -59,3 +59,17 @@ def fresh_mutation_memory(tmp_path, monkeypatch):
     monkeypatch.setattr(
         dedup, "_deduplicator",
         dedup.MutationDeduplicator(history_dir=str(tmp_path / "evolution" / "mutations")))
+
+
+@pytest.fixture(autouse=True)
+def changes_not_paused(monkeypatch):
+    """Tests never touch the real repository, even when the gate runs them with
+    git writes switched on, and a stop issued in one test must not leak into the next."""
+    monkeypatch.delenv("COUNCIL_ALLOW_GIT_WRITES", raising=False)
+    monkeypatch.delenv("COUNCIL_PUSH_TO_MAIN", raising=False)
+    yield
+    try:
+        from core.git_guard import resume_changes
+        resume_changes()
+    except ImportError:
+        pass

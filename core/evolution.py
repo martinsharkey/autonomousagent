@@ -1,3 +1,4 @@
+import sys
 import json
 import uuid
 import hashlib
@@ -618,7 +619,7 @@ class EvolutionEngine:
         
         mutation = self.mutations[mutation_id]
         
-        if mutation.status not in [MutationStatus.PROPOSED, MutationStatus.PENDING_APPROVAL]:
+        if mutation.status not in [MutationStatus.PROPOSED, MutationStatus.PENDING_APPROVAL, MutationStatus.APPROVED]:
             return False
         
         mutation.status = MutationStatus.APPROVED
@@ -710,6 +711,10 @@ class EvolutionEngine:
         if mutation.status != MutationStatus.APPROVED:
             return {"success": False, "error": "Mutation not approved"}
 
+        from core.git_guard import changes_paused
+        if changes_paused():
+            return {"success": False, "error": "Changes are paused by the operator"}
+
         try:
             result = self._apply_mutation(mutation)
 
@@ -783,7 +788,7 @@ class EvolutionEngine:
             mutation.implementation_timestamp = datetime.utcnow().isoformat()
             self._save_mutation(mutation)
 
-            pillar_name = self._get_pillar_display(mutation.mission_pillar)
+            pillar_name = _get_pillar_display(mutation.mission_pillar)
             log_event(
                 "mutation_implemented",
                 mutation.agent_name,
@@ -818,9 +823,15 @@ class EvolutionEngine:
 
             print(f"[EVOLUTION] Mutation {mutation.status.value}: {mutation_id} (Pillar {mutation.mission_pillar}: {pillar_name})")
 
-            return {"success": True, "result": result, "verification": verification}
+            return {
+                "success": mutation.status == MutationStatus.PROMOTED,
+                "error": None if mutation.status == MutationStatus.PROMOTED else verification.get("reason"),
+                "result": result,
+                "verification": verification,
+            }
 
         except Exception as e:
+            self._rollback_mutation(mutation)
             mutation.status = MutationStatus.FAILED
             mutation.implementation_result = {"error": str(e)}
             self._save_mutation(mutation)
@@ -946,8 +957,33 @@ class EvolutionEngine:
         try:
             branch = f"mutation/{mutation.mutation_id[:12]}"
             repo_path = PROJECT_ROOT
-            from core.git_guard import git_writes_allowed
-            if git_writes_allowed() and (repo_path / ".git").exists():
+            from core.git_guard import git_writes_allowed, main_pushes_allowed
+            from core import git_guard
+            has_branch = (repo_path / ".git").exists() and subprocess.run(
+                ["git", "show-ref", "--verify", f"refs/heads/{branch}"],
+                cwd=repo_path, capture_output=True,
+            ).returncode == 0
+            if git_writes_allowed() and has_branch and not main_pushes_allowed():
+                # The change passed the gate. Publish it for review; the operator merges it.
+                push = subprocess.run(["git", "push", "origin", branch], cwd=repo_path, capture_output=True, text=True)
+                pr = {"opened": False, "error": (push.stderr or "push failed").strip()[:500]}
+                if push.returncode == 0:
+                    pr = git_guard.open_pull_request(
+                        repo_path, branch,
+                        f"Council mutation {mutation.mutation_id[:12]}: {mutation.description[:60]}",
+                        f"{mutation.rationale}\n\nRisk: {mutation.risk_level}. Tests passed before this was opened.",
+                    )
+                subprocess.run(["git", "checkout", "main"], cwd=repo_path, capture_output=True)
+                return {
+                    "promoted": True,
+                    "awaiting_merge": True,
+                    "branch": branch,
+                    "pull_request": pr.get("url"),
+                    "pull_request_error": pr.get("error"),
+                    "improvement": metrics.get("deltas"),
+                    "timestamp": datetime.utcnow().isoformat(),
+                }
+            if main_pushes_allowed() and (repo_path / ".git").exists():
                 subprocess.run(
                     ["git", "checkout", "main"],
                     cwd=repo_path,
@@ -1144,7 +1180,10 @@ class EvolutionEngine:
                             target.write_text(content or "", encoding="utf-8")
                             result["changes_applied"].append({"path": path, "kind": kind})
             
-            subprocess.run(["git", "add", "-A"], cwd=repo_path, check=True, capture_output=True)
+            changed_paths = [c["path"] for c in result["changes_applied"]]
+            if not changed_paths:
+                raise RuntimeError("No file changes could be applied")
+            subprocess.run(["git", "add", "-A", "--"] + changed_paths, cwd=repo_path, check=True, capture_output=True)
             from core.council_git_identity import council_commit_args
             message = commit_message or f"Auto-apply mutation {mutation.mutation_id[:12]}"
             subprocess.run(["git", "commit"] + council_commit_args(message), cwd=repo_path, check=True, capture_output=True, text=True)
@@ -1153,11 +1192,20 @@ class EvolutionEngine:
                 cwd=repo_path, check=True, capture_output=True, text=True
             ).stdout.strip()[:12]
             result["commit_hash"] = commit_hash
-            push = subprocess.run(["git", "push", "origin", branch], cwd=repo_path, check=True, capture_output=True, text=True)
-            
-            subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
-            merge = subprocess.run(["git", "merge", branch, "--no-edit"], cwd=repo_path, check=False, capture_output=True, text=True)
-            if merge.returncode == 0:
+            from core.git_guard import main_pushes_allowed
+            direct = main_pushes_allowed()
+            result["promotion"] = "committed"
+            result["merged_to_main"] = False
+            result["push"] = ""
+            merge = None
+            if direct:
+                result["push"] = subprocess.run(["git", "push", "origin", branch], cwd=repo_path, check=True, capture_output=True, text=True).stdout
+                subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
+                merge = subprocess.run(["git", "merge", branch, "--no-edit"], cwd=repo_path, check=False, capture_output=True, text=True)
+            # Otherwise stay on the branch: the test gate runs here and promotion opens a pull request.
+            if merge is None:
+                pass
+            elif merge.returncode == 0:
                 subprocess.run(["git", "push", "origin", "main"], cwd=repo_path, check=True, capture_output=True, text=True)
                 result["promotion"] = "committed"
                 result["merged_to_main"] = True
@@ -1171,7 +1219,6 @@ class EvolutionEngine:
                     pass
             
             result["branch"] = branch
-            result["push"] = push.stdout
             
             log_event(
                 "code_mutation_committed",
@@ -1184,7 +1231,9 @@ class EvolutionEngine:
                 }
             )
             
-            subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
+            if direct:
+            
+                subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
             
         except Exception as e:
             result["error"] = str(e)
@@ -1198,7 +1247,7 @@ class EvolutionEngine:
             except Exception:
                 pass
         finally:
-            if "success" not in result:
+            if "error" not in result:
                 # Post-apply verification: check that new .py files are importable
                 result["success"] = True
                 try:
@@ -1206,7 +1255,7 @@ class EvolutionEngine:
                         path = change.get("path", "")
                         if path.endswith(".py") and change.get("kind") in ("create", "modify", None):
                             # Convert file path to module path and try importing
-                            module_path = path.replace("/", ".").replace("\\", ".").rstrip(".py")
+                            module_path = path.removesuffix(".py").replace("/", ".").replace("\\", ".")
                             if module_path.endswith("."):
                                 module_path = module_path[:-1]
                             # Remove .py suffix properly
@@ -1312,7 +1361,8 @@ class EvolutionEngine:
                     result["git_commit"] = False
                     result["git_commit_error"] = "Blocked autonomous commit: temperature mutations are disabled"
                     return result
-                if (repo_path / ".git").exists():
+                from core.git_guard import main_pushes_allowed
+                if main_pushes_allowed() and (repo_path / ".git").exists():
                     subprocess.run(["git", "add", "agent_configs/", "versions/"], cwd=repo_path, check=True, capture_output=True)
                     from core.council_git_identity import council_commit_args
                     commit_msg = f"Autonomous config mutation {mutation.mutation_id[:12]}: {mutation.description[:50]}"
