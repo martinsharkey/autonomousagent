@@ -39,6 +39,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 
+# Prefixes core.sandbox uses to report failure
+SANDBOX_ERRORS = ("ERROR:", "Command failed", "Command timed out", "Sandbox execution error")
+
 class AgentPlanner:
 
     """Enables agents to create structured plans for multi-step work."""
@@ -99,6 +102,13 @@ Goal: {goal}
 
 Available tools: {', '.join(all_tools)}
 
+Tool input formats ("action" only describes the step; "input" is what runs):
+
+- editor: READ <path> | LIST <dir> | CREATE <path>, newline, file content | WRITE <path>, newline, file content | PATCH <path>, newline, old text, a line with ---, new text
+
+- shell_exec: a single shell command, not a description
+
+
 
 
 Respond exactly as:
@@ -122,6 +132,8 @@ Respond exactly as:
       "action": "description",
 
       "tool": "tool_name or null",
+
+      "input": "exact tool input, see Tool input formats",
 
       "expected_output": "what this step produces"
 
@@ -238,6 +250,10 @@ Respond exactly as:
 
         tool_name = step.get("tool")
 
+        tool_input = step.get("input") or action
+        if isinstance(tool_input, (dict, list)):
+            tool_input = json.dumps(tool_input)
+
         
 
         result = {
@@ -258,17 +274,17 @@ Respond exactly as:
 
             if tool_name == "shell_exec":
 
-                code = action
-
-                sandbox_result = execute_in_sandbox(code)
-
+                sandbox_result = execute_in_sandbox(tool_input)
                 result["output"] = sandbox_result
-
-                result["status"] = "completed"
+                if str(sandbox_result).startswith(SANDBOX_ERRORS):
+                    result["status"] = "failed"
+                    result["error"] = str(sandbox_result)[:500]
+                else:
+                    result["status"] = "completed"
 
             elif tool_name == "editor":
 
-                editor_result = execute_editor_action(action)
+                editor_result = execute_editor_action(tool_input)
 
                 result["output"] = json.dumps(editor_result, indent=2)
 
@@ -285,7 +301,7 @@ Respond exactly as:
                 if tool_name in _tool_registry:
                     tool_func = _tool_registry[tool_name]
                     try:
-                        tool_result = tool_func.invoke(action)
+                        tool_result = tool_func.invoke(tool_input)
                         result["output"] = str(tool_result)
                         result["status"] = "completed"
                     except Exception as tool_err:

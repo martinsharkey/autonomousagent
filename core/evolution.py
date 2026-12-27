@@ -946,7 +946,8 @@ class EvolutionEngine:
         try:
             branch = f"mutation/{mutation.mutation_id[:12]}"
             repo_path = PROJECT_ROOT
-            if (repo_path / ".git").exists():
+            from core.git_guard import git_writes_allowed
+            if git_writes_allowed() and (repo_path / ".git").exists():
                 subprocess.run(
                     ["git", "checkout", "main"],
                     cwd=repo_path,
@@ -1012,7 +1013,8 @@ class EvolutionEngine:
         try:
             branch = f"mutation/{mutation.mutation_id[:12]}"
             repo_path = PROJECT_ROOT
-            if (repo_path / ".git").exists():
+            from core.git_guard import git_writes_allowed
+            if git_writes_allowed() and (repo_path / ".git").exists():
                 subprocess.run(
                     ["git", "checkout", "main"],
                     cwd=repo_path,
@@ -1095,6 +1097,9 @@ class EvolutionEngine:
         
         try:
             import subprocess
+            from core.git_guard import git_writes_allowed
+            if not git_writes_allowed():
+                raise RuntimeError("Code mutations need COUNCIL_ALLOW_GIT_WRITES=1")
             repo_path = PROJECT_ROOT
             if not (repo_path / ".git").exists():
                 raise RuntimeError(f"Not a git repository: {repo_path}")
@@ -1186,6 +1191,8 @@ class EvolutionEngine:
             result["status"] = "failed"
             result["success"] = False
             try:
+                if not git_writes_allowed():
+                    raise RuntimeError("git writes disabled")
                 subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=repo_path, check=True, capture_output=True)
                 subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
             except Exception:
@@ -1502,8 +1509,8 @@ Respond exactly as:
 {{"vote": "approve" or "reject", "reasoning": "brief reason"}}
 </action>"""
 
-            vote_value = "approve"
-            vote_reason = "Default fallback vote"
+            vote_value = "reject"
+            vote_reason = "No usable vote returned"
             try:
                 from core.api_router import get_llm_router
                 from core.react import extract_react_parts
@@ -1530,7 +1537,9 @@ Respond exactly as:
                         content = content[4:]
                 reasoning, action_text = extract_react_parts(content)
                 decision = json.loads(action_text)
-                vote_value = decision.get("vote", "approve")
+                vote_value = str(decision.get("vote", "")).strip().lower()
+                if vote_value != "approve":
+                    vote_value = "reject"
                 vote_reason = decision.get("reasoning", "No reasoning provided")
             except Exception as exc:
                 print(f"[EVOLUTION] Council vote fallback for {agent_name}: {exc}")

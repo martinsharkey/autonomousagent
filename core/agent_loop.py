@@ -1936,6 +1936,7 @@ def get_agent_loop(agent_name: str, cycle_interval: int = 60) -> AutonomousAgent
 async def _maintenance_loop(cycle_interval: int = 60):
     """Background maintenance: health checks, daily reports, periodic commits."""
     import subprocess
+    from core.git_guard import git_writes_allowed
     from core.daily_report import should_send_daily_report, send_daily_report
     from core.health_monitor import HealthMonitor
 
@@ -2003,7 +2004,7 @@ async def _maintenance_loop(cycle_interval: int = 60):
                     pass
 
             # Periodic commit every 15 cycles (~15 min) to sync runtime artifacts
-            if cycle_count % 15 == 0:
+            if cycle_count % 15 == 0 and git_writes_allowed():
                 try:
                     # Only commit meaningful files, NOT autonomous_loops/ cycle noise
                     result = await asyncio.to_thread(

@@ -1,7 +1,8 @@
-langgraph==0.2.0
+langgraph==0.2.76
+langgraph-checkpoint-sqlite>=2.0.0,<2.1
 langchain==0.2.0
 langchain-community==0.2.0
-langchain-core==0.2.27
+langchain-core==0.2.43
 langchain-ollama==0.1.0
 pydantic==2.9.0
 ollama==0.3.0
@@ -15,6 +16,7 @@ python-telegram-bot==21.6
 pytest==8.3.3
 pytest-cov==5.0.0
 pytest-asyncio==0.24.0
+pytest-timeout>=2.3
 
 # Code quality
 black==24.10.0

@@ -37,12 +37,7 @@ class ConsensusEngine:
         return True
     
     def check_consensus(self, proposal_id: str) -> str:
-        """Check consensus using 2/3 majority (not unanimous).
-        
-        Rationale: With 3 agents, requiring unanimity means one confused agent
-        blocks all progress. 2/3 majority (2 out of 3) allows the system to
-        evolve while still requiring agreement from most of the council.
-        """
+        """Check consensus. Approval must be unanimous."""
         if proposal_id not in self.votes:
             return "pending"
         
@@ -54,8 +49,8 @@ class ConsensusEngine:
         approve_count = sum(1 for v in votes.values() if v == "approve")
         total = len(votes)
         
-        # 2/3 majority required (2 out of 3 agents)
-        if approve_count >= (total * 2 / 3):
+        # Every agent must approve
+        if approve_count == total:
             self.proposals[proposal_id]["status"] = "approved"
             return "approved"
         else:
@@ -77,7 +72,7 @@ class ConsensusEngine:
             "approve_count": approve_count,
             "reject_count": reject_count,
             "total_agents": len(self.agents),
-            "threshold": "2/3 majority",
+            "threshold": "unanimous",
         }
     
     def get_stable_hash(self) -> str:
