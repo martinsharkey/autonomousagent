@@ -348,6 +348,7 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
         "mutations_deleted": 0,
         "loops_deleted": 0,
         "zero_byte_deleted": 0,
+        "snapshots_deleted": 0,
         "bytes_freed": 0,
         "dry_run": dry_run,
         "errors": [],
@@ -378,6 +379,21 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
                     results["bytes_freed"] += size
             except Exception as e:
                 results["errors"].append(f"mutation {f.name}: {e}")
+
+    # 1b. Purge rollback archives (> 48 hours). Snapshots no longer write these.
+    snapshots_dir = PROJECT_ROOT / "rollback_snapshots"
+    if snapshots_dir.exists():
+        cutoff = datetime.utcnow() - timedelta(hours=48)
+        for f in snapshots_dir.glob("*.tar.gz"):
+            try:
+                if datetime.utcfromtimestamp(f.stat().st_mtime) < cutoff:
+                    size = f.stat().st_size
+                    if not dry_run:
+                        f.unlink()
+                    results["snapshots_deleted"] += 1
+                    results["bytes_freed"] += size
+            except Exception as e:
+                results["errors"].append(f"snapshot {f.name}: {e}")
 
     # 2. Purge old loop cycle files (> 48 hours)
     loops_dir = PROJECT_ROOT / "autonomous_loops"

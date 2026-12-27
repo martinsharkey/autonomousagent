@@ -230,14 +230,10 @@ def pull_and_validate() -> Dict[str, Any]:
     bg = BlueGreenState()
     old_commit = get_current_commit_full()
 
-    # Fetch and determine what changed
-    _run_git(["stash"])
+    # Fast-forward only. Git keeps local edits and refuses if they would be overwritten.
     success, _, err = _run_git(["pull", "origin", "main", "--ff-only"])
     if not success:
-        # Force reset if ff-only fails
-        success, _, err = _run_git(["reset", "--hard", "origin/main"])
-        if not success:
-            return {"success": False, "error": f"Pull failed: {err}", "action": "none"}
+        return {"success": False, "error": f"Pull failed: {err}", "action": "none"}
 
     new_commit = get_current_commit_full()
     if new_commit == old_commit:
@@ -259,7 +255,7 @@ def pull_and_validate() -> Dict[str, Any]:
     if not valid:
         # Rollback to blue
         print(f"[AUTO-UPDATE] Green FAILED validation: {reason}")
-        _run_git(["reset", "--hard", old_commit])
+        _run_git(["reset", "--keep", old_commit])
         bg.rollback_to_blue(reason)
         _log_update(old_commit, new_commit, changed_files, success=False, reason=reason)
         return {
