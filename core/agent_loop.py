@@ -48,6 +48,10 @@ def calculate_reward(feedback=None):
     return reward
 
 
+# Signals a janitor goal settles by running the cleanup directly.
+JANITOR_CLEANUP_SIGNALS = {"bloat_detected", "stale_files", "disk_pressure"}
+
+
 def council_may_implement(risk_level: str) -> bool:
     """The council acts alone only within the autonomy level; the rest waits for the operator."""
     from core.autonomy_levels import get_autonomy_controller
@@ -488,7 +492,7 @@ class AutonomousAgentLoop:
     async def _select_and_execute_goal(self, cycle_id: str = None, cycle_start: datetime = None):
         """Select highest-priority pending goal and execute it using planning."""
 
-        pending_goals = self.goal_store.get_pending_goals(limit=1)
+        pending_goals = self.goal_store.get_pending_goals(limit=1, agent_name=self.agent_name)
 
         if not pending_goals:
             # Try syncing goals from GitHub issues before giving up
@@ -502,7 +506,9 @@ class AutonomousAgentLoop:
                         print(
                             f"  [{self.agent_name.upper()}] Synced {imported} goals from GitHub issues"
                         )
-                        pending_goals = self.goal_store.get_pending_goals(limit=1)
+                        pending_goals = self.goal_store.get_pending_goals(
+                            limit=1, agent_name=self.agent_name
+                        )
             except Exception as e:
                 print(f"  [{self.agent_name.upper()}] GitHub sync unavailable: {e}")
 
@@ -521,7 +527,9 @@ class AutonomousAgentLoop:
                     metadata={"pillar": pillar, "auto_generated": True, "agent": self.agent_name},
                 )
                 print(f"  [{self.agent_name.upper()}] Auto-generated goal: {goal_desc[:60]}")
-                pending_goals = self.goal_store.get_pending_goals(limit=1)
+                pending_goals = self.goal_store.get_pending_goals(
+                    limit=1, agent_name=self.agent_name
+                )
             except Exception as e:
                 print(f"  [{self.agent_name.upper()}] Could not auto-generate goal: {e}")
 
@@ -560,11 +568,19 @@ class AutonomousAgentLoop:
             f"<b>Agent:</b> {self.agent_name}",
         )
 
+        metadata = goal.get("metadata") or {}
+        description = goal["description"]
+        if metadata.get("role") == "janitor" and metadata.get("signal") in JANITOR_CLEANUP_SIGNALS:
+            await self._finish_janitor_goal(goal, cycle_id)
+            return
+        if metadata.get("role") == "architect":
+            description = self._with_repository_report(description)
+
         try:
 
             # Create a plan for the goal
 
-            plan_result = await self.planner.create_plan(goal["description"])
+            plan_result = await self.planner.create_plan(description)
 
             if plan_result.get("status") != "created":
 
@@ -687,6 +703,57 @@ class AutonomousAgentLoop:
                 f"<b>Goal ID:</b> {goal_id}\n"
                 f"<b>Error:</b> {str(e)}",
             )
+
+    async def _finish_janitor_goal(self, goal: Dict[str, Any], cycle_id: str = None):
+        """A cleanup goal is done by running the cleanup, not by asking a model to plan one."""
+        from core.role_dispatcher import get_role_dispatcher
+
+        goal_id = goal["goal_id"]
+        result = get_role_dispatcher().execute_role_action("janitor", "cleanup")
+        ok = isinstance(result, dict) and "error" not in result
+        if ok:
+            summary = (
+                f"Janitor cleanup: {result.get('mutations_deleted', 0)} stale mutations, "
+                f"{result.get('loops_deleted', 0)} old cycle logs, "
+                f"{result.get('snapshots_deleted', 0)} old snapshots, "
+                f"{result.get('zero_byte_deleted', 0)} empty files removed; "
+                f"{result.get('bytes_freed', 0)} bytes freed"
+            )
+        else:
+            summary = f"Janitor cleanup failed: {result}"
+        reward = calculate_reward(
+            {"success_rate": 0.9, "speed_bonus": 0.1} if ok else {"success_rate": 0.1}
+        )
+        status = GoalStatus.COMPLETED.value if ok else GoalStatus.FAILED.value
+        self.last_execution = {
+            "goal_id": goal_id,
+            "description": goal.get("description"),
+            "target": "janitor",
+            "phase": "role_action",
+            "reward": reward,
+            "status": status,
+        }
+        log_trajectory(
+            agent_name=self.agent_name,
+            state={"phase": "role_action", "cycle_id": cycle_id},
+            prompt=goal.get("description", ""),
+            response=summary,
+            reward=reward,
+            session_id=goal_id,
+            metadata={"goal_id": goal_id, "type": "role_action", "role": "janitor"},
+        )
+        self.goal_store.update_goal_status(goal_id, status, result_summary=summary, reward=reward)
+        print(f"  [{self.agent_name.upper()}] {summary}")
+        await send_council_message(self.agent_name.upper(), f"<b>🧹 {summary}</b>")
+
+    def _with_repository_report(self, description: str) -> str:
+        """Give an architect goal the facts to reason from."""
+        from core.role_dispatcher import get_role_dispatcher
+
+        report = get_role_dispatcher().execute_role_action("architect", "review")
+        if not isinstance(report, str) or not report.strip():
+            return description
+        return f"{description}\n\nRepository report:\n{report[:3000]}"
 
     async def _trigger_evolution(self, performance: Dict[str, Any], cycle_id: str = None):
 

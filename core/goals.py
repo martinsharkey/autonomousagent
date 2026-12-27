@@ -209,8 +209,10 @@ class GoalStore:
 
         return success
 
-    def get_pending_goals(self, limit: int = 10) -> List[Dict[str, Any]]:
-        """Get pending goals ordered by priority (highest first)."""
+    def get_pending_goals(
+        self, limit: int = 10, agent_name: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Get pending goals by priority. With agent_name, skip goals assigned to someone else."""
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
 
@@ -218,10 +220,11 @@ class GoalStore:
             """
             SELECT * FROM goals
             WHERE status = ?
+              AND (? IS NULL OR assigned_agent IS NULL OR assigned_agent = '' OR assigned_agent = ?)
             ORDER BY priority DESC, created_at ASC
             LIMIT ?
         """,
-            (GoalStatus.PENDING.value, limit),
+            (GoalStatus.PENDING.value, agent_name, agent_name, limit),
         )
 
         rows = cursor.fetchall()

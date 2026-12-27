@@ -134,3 +134,7 @@ autonomous_loops/*/cycle_*.json
 evolution/last_discussion_summary.txt
 evolution/current_pillar.txt
 core/quota_state.json
+
+# Scoreboard scratch space and run history
+scoreboard/workspace/
+scoreboard/results/

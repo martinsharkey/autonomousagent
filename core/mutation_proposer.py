@@ -427,11 +427,15 @@ async def propose_mutation(
             filtered = {k: v for k, v in changes.items() if k in valid_params}
             if not filtered:
                 return None
-            # Block param-only proposals — they pollute the pipeline without real changes
-            print(
-                f"[PROPOSER] Rejected param-only proposal (no file_changes): {list(filtered.keys())}"
-            )
-            return None
+            prompt = filtered.get("system_prompt")
+            if not (isinstance(prompt, str) and prompt.strip()):
+                # Block param-only proposals: nothing reads the other settings
+                print(
+                    f"[PROPOSER] Rejected param-only proposal (no file_changes): {list(filtered.keys())}"
+                )
+                return None
+            # The one setting agents actually read: let a prompt change through.
+            proposal["proposed_changes"] = {"system_prompt": prompt}
 
         try:
             proposal["mutation_type"] = proposal["mutation_type"].lower().replace(" ", "_")

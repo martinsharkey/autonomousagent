@@ -21,6 +21,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 EVOLUTION_DIR = "evolution"
 PENDING_APPROVAL_TTL_SECONDS = 3600
+# Settings that agent code actually reads. A proposal that changes none of these does nothing.
+EFFECTIVE_PARAMS = {"system_prompt"}
 FILE_MUTATION_ALLOWLIST = [
     "agents/",
     "core/",
@@ -333,7 +335,7 @@ class EvolutionEngine:
                 for k in proposed_changes.keys()
                 if k not in valid_keys and k not in {"commit_message"}
             }
-            if not non_param_keys:
+            if not non_param_keys and not (EFFECTIVE_PARAMS & set(proposed_changes)):
                 # This is a param-only mutation with no file_changes — cannot be implemented
                 mutation = Mutation(
                     agent_name=agent_name,
@@ -1388,12 +1390,7 @@ class EvolutionEngine:
             try:
                 if not git_writes_allowed():
                     raise RuntimeError("git writes disabled")
-                subprocess.run(
-                    ["git", "reset", "--hard", "HEAD"],
-                    cwd=repo_path,
-                    check=True,
-                    capture_output=True,
-                )
+                self._revert_applied_files(repo_path, result.get("changes_applied", []))
                 subprocess.run(
                     ["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True
                 )
@@ -1443,6 +1440,24 @@ class EvolutionEngine:
                     pass  # Don't let verification crash the whole flow
 
         return result
+
+    @staticmethod
+    def _revert_applied_files(repo_path, changes) -> None:
+        """Undo only the files this mutation wrote; other uncommitted work is left alone."""
+        import subprocess
+
+        for change in changes:
+            path = change.get("path")
+            if not path:
+                continue
+            subprocess.run(
+                ["git", "reset", "-q", "HEAD", "--", path], cwd=repo_path, capture_output=True
+            )
+            restored = subprocess.run(
+                ["git", "checkout", "HEAD", "--", path], cwd=repo_path, capture_output=True
+            )
+            if restored.returncode != 0:
+                (repo_path / path).unlink(missing_ok=True)
 
     def _apply_config_mutation(self, mutation: Mutation) -> Dict[str, Any]:
         from core.agent_config import get_config_store

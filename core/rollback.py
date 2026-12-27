@@ -28,17 +28,18 @@ def _ensure_snapshot_dir():
 
 
 def capture_snapshot(state: AgentState, node_name: str) -> str:
-    _ensure_snapshot_dir()
-    snapshot_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
-    snapshot_file = os.path.join(SNAPSHOT_DIR, f"snapshot_{snapshot_id}_{node_name}.tar.gz")
-
+    """Record the working tree as it is now. Changes nothing and writes no archive."""
+    snapshot_file = "git:HEAD"
     try:
-        subprocess.run(
-            ["git", "archive", "--format=tar.gz", "HEAD", "-o", snapshot_file],
+        made = subprocess.run(
+            ["git", "stash", "create"],
             cwd=str(PROJECT_ROOT),
             capture_output=True,
+            text=True,
             check=True,
-        )
+        ).stdout.strip()
+        if made:
+            snapshot_file = f"git:{made}"
     except Exception as exc:
         print(f"[ROLLBACK] Snapshot capture failed: {exc}")
 
@@ -55,11 +56,12 @@ def capture_snapshot(state: AgentState, node_name: str) -> str:
 
 
 def restore_snapshot(snapshot_file: str) -> bool:
-    if not git_writes_allowed() or not os.path.exists(snapshot_file):
+    """Put tracked files back to how they were when the snapshot was taken."""
+    if not git_writes_allowed() or not str(snapshot_file or "").startswith("git:"):
         return False
     try:
         subprocess.run(
-            ["tar", "-xzf", snapshot_file],
+            ["git", "checkout", snapshot_file[4:], "--", "."],
             cwd=str(PROJECT_ROOT),
             capture_output=True,
             check=True,
@@ -233,7 +235,7 @@ def error_handler_node(state: AgentState) -> Dict[str, Any]:
 
     snapshot_file = state.get("last_snapshot")
     restored = False
-    if snapshot_file and os.path.exists(snapshot_file):
+    if snapshot_file:
         restored = restore_snapshot(snapshot_file)
 
     recovery_message = (
@@ -260,32 +262,18 @@ def compensate_node(state: AgentState) -> Dict[str, Any]:
     restored = False
     for transaction in reversed(saga_transactions):
         snapshot_file = transaction.get("snapshot_file")
-        if snapshot_file and os.path.exists(snapshot_file):
+        if snapshot_file:
             restored = restore_snapshot(snapshot_file)
             if restored:
                 break
 
     if not restored:
         snapshot_file = state.get("last_snapshot")
-        if snapshot_file and os.path.exists(snapshot_file):
+        if snapshot_file:
             restored = restore_snapshot(snapshot_file)
 
     codebase_hash = state.get("codebase_hash", "")
     rollback_reason = f"Loop exhaustion at {state['loop_count']}. Latest error: {state.get('last_error_trace', 'N/A')}"
-
-    if not restored and git_writes_allowed():
-        try:
-            subprocess.run(
-                ["git", "checkout", "main"], cwd=str(PROJECT_ROOT), check=True, capture_output=True
-            )
-            subprocess.run(
-                ["git", "reset", "--hard", "HEAD"],
-                cwd=str(PROJECT_ROOT),
-                check=True,
-                capture_output=True,
-            )
-        except Exception:
-            pass
 
     log_event(
         "saga_compensate",

@@ -274,7 +274,7 @@ Respond exactly as:
 
         return result
 
-    async def execute_plan(self, plan: Dict[str, Any]) -> Dict[str, Any]:
+    async def execute_plan(self, plan: Dict[str, Any], run_gate: bool = True) -> Dict[str, Any]:
         """Execute all steps in a plan."""
 
         if plan.get("status") != "created":
@@ -305,7 +305,7 @@ Respond exactly as:
         # Run tests if any steps modified files
         files_modified = self._get_modified_files(results)
         test_result = None
-        if files_modified:
+        if files_modified and run_gate:
             test_result = self._run_post_goal_tests()
             if test_result and not test_result.get("passed"):
                 # AUTO-ROLLBACK: revert the broken files
