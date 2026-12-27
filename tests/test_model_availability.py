@@ -45,9 +45,8 @@ class TestModelAvailability:
             codebase_hash=""
         )
         
-        import asyncio
-        with pytest.raises(Exception, match="Model not found"):
-            asyncio.run(autobot_node(state))
+        result = autobot_node(state)
+        assert "Model not found" in result["error_feedback"][-1]["error_message"]
     
     @patch('agents.alpha_evaluator.llm_router')
     def test_alpha_fallback_on_failure(self, mock_router):
@@ -65,9 +64,8 @@ class TestModelAvailability:
             codebase_hash=""
         )
         
-        import asyncio
-        with pytest.raises(Exception, match="Model not found"):
-            asyncio.run(alpha_node(state))
+        result = alpha_node(state)
+        assert "Model not found" in result["error_feedback"][-1]["error_message"]
     
     @patch('agents.beta_worker.llm_router')
     def test_beta_fallback_on_failure(self, mock_router):
@@ -87,9 +85,8 @@ class TestModelAvailability:
             mission_scores={"autobot": 0.0, "alpha_evaluator": 0.0, "beta_worker": 0.0}
         )
         
-        import asyncio
-        with pytest.raises(Exception, match="Model not found"):
-            asyncio.run(beta_node(state))
+        result = beta_node(state)
+        assert "Model not found" in result["error_feedback"][-1]["error_message"]
     
     def test_model_ram_estimates(self):
         """Verify RAM estimates for common models are documented."""

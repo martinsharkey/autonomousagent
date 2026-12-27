@@ -8,7 +8,7 @@ from governance.decision_logger import DecisionLogger
 class OperatorInterface:
     def __init__(self, bot_token: str = None, chat_id: int = None):
         self.bot_token = bot_token or os.getenv("TELEGRAM_BOT_TOKEN")
-        self.chat_id = chat_id or int(os.getenv("TELEGRAM_CHAT_ID", "0"))
+        self.chat_id = chat_id or int(os.getenv("TELEGRAM_CHAT_ID") or 0)
         self.decision_logger = DecisionLogger()
         
         if self.bot_token:

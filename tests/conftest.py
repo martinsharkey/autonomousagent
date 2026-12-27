@@ -41,3 +41,21 @@ def mock_ollama_for_all_agents():
         mock_instance.invoke.return_value = mock_response
         mock_class.return_value = mock_instance
         yield mock_instance
+
+
+# Signing needs a key; tests use a throwaway one when none is set.
+import os
+os.environ.setdefault("HMAC_SECRET_KEY", "test-only-key-not-for-production-use-0123456789")
+
+
+@pytest.fixture(autouse=True)
+def fresh_mutation_memory(tmp_path, monkeypatch):
+    """Give each test its own mutation history, so runs do not affect each other."""
+    from core import evolution, mutation_deduplicator as dedup
+    monkeypatch.setattr(evolution, "EVOLUTION_DIR", str(tmp_path / "evolution"))
+    monkeypatch.setattr(evolution, "_evolution_engine", None, raising=False)
+    monkeypatch.setattr(dedup, "DEDUP_CACHE_FILE", str(tmp_path / "dedup_cache.json"))
+    monkeypatch.setattr(dedup, "DEFERRED_CACHE_FILE", str(tmp_path / "deferred.json"))
+    monkeypatch.setattr(
+        dedup, "_deduplicator",
+        dedup.MutationDeduplicator(history_dir=str(tmp_path / "evolution" / "mutations")))

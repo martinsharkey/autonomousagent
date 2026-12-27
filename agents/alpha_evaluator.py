@@ -88,7 +88,7 @@ def alpha_node(state: AgentState):
             content = response.content
             reasoning, action_text = extract_react_parts(content)
             trace = f"[alpha] SELF-CORRECTION: {reasoning}" if reasoning else f"[alpha] SELF-CORRECTION: {content[:200]}"
-            state["reasoning_traces"].append(trace)
+            state.setdefault("reasoning_traces", []).append(trace)
             revised_code = None
             try:
                 decision = json.loads(action_text)
@@ -125,7 +125,7 @@ def alpha_node(state: AgentState):
             reasoning, action_text = extract_react_parts(content)
             
             trace = f"[alpha] {reasoning}" if reasoning else f"[alpha] {content[:200]}"
-            state["reasoning_traces"].append(trace)
+            state.setdefault("reasoning_traces", []).append(trace)
             
             try:
                 decision = json.loads(action_text)
@@ -139,7 +139,7 @@ def alpha_node(state: AgentState):
             
         except Exception as e:
             error_feedback = build_error_feedback("alpha_evaluator", e, {"mutation_id": state.get("active_mutation_id")})
-            state["error_feedback"].append(error_feedback)
+            state.setdefault("error_feedback", []).append(error_feedback)
             print(f"[ALPHA] Vote failed: {e}")
             return {
                 "messages": [AIMessage(content=f"Alpha evaluation failed: {e}")],
@@ -192,7 +192,7 @@ def alpha_node(state: AgentState):
             content = response.content
             reasoning, _ = extract_react_parts(content)
             if reasoning:
-                state["reasoning_traces"].append(f"[alpha] {reasoning}")
+                state.setdefault("reasoning_traces", []).append(f"[alpha] {reasoning}")
             return {
                 "messages": [response],
                 "completed_nodes": ["alpha_evaluator"],
@@ -200,7 +200,7 @@ def alpha_node(state: AgentState):
             }
         except Exception as e:
             error_feedback = build_error_feedback("alpha_evaluator", e)
-            state["error_feedback"].append(error_feedback)
+            state.setdefault("error_feedback", []).append(error_feedback)
             print(f"[ALPHA] General response failed: {e}")
             return {
                 "messages": [AIMessage(content=f"Alpha error: {e}")],

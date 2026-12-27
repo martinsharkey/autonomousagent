@@ -55,7 +55,7 @@ class TestMCPServer:
         
         result = server.call_tool("nonexistent_tool", {})
         assert "error" in result
-        assert "not found" in result["error"]
+        assert "not found" in result["error_message"]
     
     def test_call_tool_with_error(self):
         """Test tool execution with invalid arguments."""

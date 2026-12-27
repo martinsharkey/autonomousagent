@@ -1,6 +1,9 @@
 import unittest
 from tools.ollama_adapter import OllamaAdapter
 
+
+
+@unittest.skipUnless(OllamaAdapter().health_check(), "needs a running Ollama server")
 class TestOllamaIntegration(unittest.TestCase):
     def setUp(self):
         self.adapter = OllamaAdapter()
