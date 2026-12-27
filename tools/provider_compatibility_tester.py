@@ -5,7 +5,7 @@ import asyncio
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 # Assume a provider interface similar to core/api_router.py
 # This tool is standalone and can be invoked by the agent.
@@ -34,6 +34,7 @@ TEST_CASES = [
     },
 ]
 
+
 async def test_provider(provider_name: str, client: Any) -> Dict[str, Any]:
     """Run all test cases against a provider and return results."""
     results = {"provider": provider_name, "tests": [], "overall_pass": True}
@@ -44,28 +45,43 @@ async def test_provider(provider_name: str, client: Any) -> Dict[str, Any]:
             # For example, call client.complete(prompt, tools=...) or similar
             response = await client.complete(
                 prompt=test["prompt"],
-                tools=[{"name": "get_weather", "description": "Get weather", "parameters": {"location": {"type": "string"}}}] if test["tool_call"] else None,
+                tools=(
+                    [
+                        {
+                            "name": "get_weather",
+                            "description": "Get weather",
+                            "parameters": {"location": {"type": "string"}},
+                        }
+                    ]
+                    if test["tool_call"]
+                    else None
+                ),
             )
             latency = time.time() - start
             passed = _evaluate_response(response, test)
-            results["tests"].append({
-                "name": test["name"],
-                "passed": passed,
-                "latency_ms": round(latency * 1000, 2),
-                "response_preview": str(response)[:200],
-            })
+            results["tests"].append(
+                {
+                    "name": test["name"],
+                    "passed": passed,
+                    "latency_ms": round(latency * 1000, 2),
+                    "response_preview": str(response)[:200],
+                }
+            )
             if not passed:
                 results["overall_pass"] = False
         except Exception as e:
             latency = time.time() - start
-            results["tests"].append({
-                "name": test["name"],
-                "passed": False,
-                "latency_ms": round(latency * 1000, 2),
-                "error": str(e),
-            })
+            results["tests"].append(
+                {
+                    "name": test["name"],
+                    "passed": False,
+                    "latency_ms": round(latency * 1000, 2),
+                    "error": str(e),
+                }
+            )
             results["overall_pass"] = False
     return results
+
 
 def _evaluate_response(response: Any, test: Dict[str, Any]) -> bool:
     """Check if response meets test expectations."""
@@ -83,10 +99,12 @@ def _evaluate_response(response: Any, test: Dict[str, Any]) -> bool:
         return _check_tool_call(response, test["expected_tool_call"])
     return False
 
+
 def _check_tool_call(response: Any, expected: Dict[str, Any]) -> bool:
     """Heuristic check for tool call presence."""
     text = str(response).lower()
     return expected["name"].lower() in text and "paris" in text
+
 
 async def run_compatibility_tests(providers: Dict[str, Any]) -> Dict[str, Any]:
     """Run tests for all configured providers."""
@@ -97,9 +115,11 @@ async def run_compatibility_tests(providers: Dict[str, Any]) -> Dict[str, Any]:
         report["results"].append(result)
     return report
 
+
 def generate_report(report: Dict[str, Any]) -> str:
     """Format report as JSON string for easy consumption."""
     return json.dumps(report, indent=2)
+
 
 if __name__ == "__main__":
     # Example usage: load providers from config and run
@@ -109,4 +129,5 @@ if __name__ == "__main__":
         providers = {}
         report = await run_compatibility_tests(providers)
         print(generate_report(report))
+
     asyncio.run(main())

@@ -1,17 +1,22 @@
+import datetime
+import re
+from typing import Dict, List, Optional
+from urllib.parse import urljoin, urlparse
+
 import requests
 from bs4 import BeautifulSoup
-import re
-import json
-from typing import Dict, List, Optional, Tuple
-from urllib.parse import urljoin, urlparse
+
 
 class WebResearcher:
     """Autonomous web research tool for gathering, validating, and synthesizing information."""
 
-    def __init__(self, user_agent: str = "Mozilla/5.0 (compatible; WebResearcher/1.0)",
-                 max_depth: int = 2,
-                 max_pages: int = 10,
-                 timeout: int = 10):
+    def __init__(
+        self,
+        user_agent: str = "Mozilla/5.0 (compatible; WebResearcher/1.0)",
+        max_depth: int = 2,
+        max_pages: int = 10,
+        timeout: int = 10,
+    ):
         self.user_agent = user_agent
         self.max_depth = max_depth
         self.max_pages = max_pages
@@ -87,11 +92,7 @@ class WebResearcher:
             "sources": [],
             "content": [],
             "summary": "",
-            "metadata": {
-                "pages_visited": 0,
-                "depth_reached": 0,
-                "timestamp": None
-            }
+            "metadata": {"pages_visited": 0, "depth_reached": 0, "timestamp": None},
         }
 
         if not start_urls:
@@ -99,7 +100,7 @@ class WebResearcher:
             start_urls = [
                 f"https://www.google.com/search?q={query.replace(' ', '+')}",
                 f"https://en.wikipedia.org/wiki/{query.replace(' ', '_')}",
-                f"https://www.reddit.com/search/?q={query.replace(' ', '+')}"
+                f"https://www.reddit.com/search/?q={query.replace(' ', '+')}",
             ]
 
         visited = set()
@@ -123,11 +124,9 @@ class WebResearcher:
             # Extract and store content
             content = self._extract_main_content(html)
             if content:
-                results["content"].append({
-                    "url": current_url,
-                    "content": content,
-                    "length": len(content)
-                })
+                results["content"].append(
+                    {"url": current_url, "content": content, "length": len(content)}
+                )
 
             # Extract links for further exploration
             links = self._extract_links(html, current_url)
@@ -138,7 +137,11 @@ class WebResearcher:
         # Generate a simple summary
         if results["content"]:
             combined_content = " ".join([c["content"] for c in results["content"]])
-            results["summary"] = combined_content[:2000] + "..." if len(combined_content) > 2000 else combined_content
+            results["summary"] = (
+                combined_content[:2000] + "..."
+                if len(combined_content) > 2000
+                else combined_content
+            )
 
         return results
 
@@ -164,8 +167,10 @@ class WebResearcher:
             research = self.research(search_query, sources)
             validation_results[statement] = {
                 "research_results": research,
-                "likely_true": any(keyword in research.get("summary", "").lower() for keyword in keywords),
-                "confidence": 0.7  # Placeholder
+                "likely_true": any(
+                    keyword in research.get("summary", "").lower() for keyword in keywords
+                ),
+                "confidence": 0.7,  # Placeholder
             }
 
         return validation_results

@@ -5,8 +5,7 @@ Rewrites prompts to match provider-specific formatting and tool-calling conventi
 """
 
 import json
-import re
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 # Provider-specific prompt templates and tool-call formats
 PROVIDER_PROFILES = {
@@ -86,12 +85,14 @@ def _convert_tools_to_xml(tools: list) -> str:
         name = tool.get("name", "unknown")
         description = tool.get("description", "")
         parameters = tool.get("parameters", {})
-        xml_parts.append(f"  <tool name=\"{name}\">")
+        xml_parts.append(f'  <tool name="{name}">')
         xml_parts.append(f"    <description>{description}</description>")
         if parameters:
             xml_parts.append("    <parameters>")
             for prop, details in parameters.get("properties", {}).items():
-                xml_parts.append(f"      <param name=\"{prop}\" type=\"{details.get('type', 'string')}\">")
+                xml_parts.append(
+                    f"      <param name=\"{prop}\" type=\"{details.get('type', 'string')}\">"
+                )
                 xml_parts.append(f"        {details.get('description', '')}")
                 xml_parts.append("      </param>")
             xml_parts.append("    </parameters>")
@@ -112,7 +113,17 @@ def validate_adaptation(original: str, adapted: Dict[str, Any]) -> bool:
 if __name__ == "__main__":
     # Simple self-test
     test_prompt = "What is the weather in Tokyo?"
-    result = adapt_prompt(test_prompt, "anthropic", tools=[{"name": "get_weather", "description": "Get weather", "parameters": {"properties": {"location": {"type": "string"}}}}])
+    result = adapt_prompt(
+        test_prompt,
+        "anthropic",
+        tools=[
+            {
+                "name": "get_weather",
+                "description": "Get weather",
+                "parameters": {"properties": {"location": {"type": "string"}}},
+            }
+        ],
+    )
     print(json.dumps(result, indent=2))
     assert validate_adaptation(test_prompt, result)
     print("Self-test passed.")

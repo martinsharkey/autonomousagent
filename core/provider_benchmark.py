@@ -5,16 +5,16 @@ import asyncio
 import json
 import os
 import sys
-from pathlib import Path
-from dotenv import load_dotenv
 from datetime import datetime, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path(".").resolve()))
 load_dotenv(override=False)
 
-import yaml
-import httpx
-
+import httpx  # noqa: E402
+import yaml  # noqa: E402
 
 SETTINGS_FILE = Path("core/provider_settings.json")
 
@@ -23,7 +23,11 @@ def load_settings():
     if SETTINGS_FILE.exists():
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
-    return {"last_benchmark": None, "providers": {}, "defaults": {"temperature": 0.2, "context": "default"}}
+    return {
+        "last_benchmark": None,
+        "providers": {},
+        "defaults": {"temperature": 0.2, "context": "default"},
+    }
 
 
 def save_settings(settings):
@@ -32,7 +36,9 @@ def save_settings(settings):
         json.dump(settings, f, indent=2)
 
 
-async def benchmark_provider(provider_name: str, base_url: str, api_key: str, model: str, path: str = "chat/completions"):
+async def benchmark_provider(
+    provider_name: str, base_url: str, api_key: str, model: str, path: str = "chat/completions"
+):
     candidates = [
         {"temperature": 0.0, "context": "deterministic"},
         {"temperature": 0.1, "context": "deterministic"},
@@ -45,12 +51,19 @@ async def benchmark_provider(provider_name: str, base_url: str, api_key: str, mo
     async with httpx.AsyncClient(timeout=30) as client:
         for candidate in candidates:
             url = f"{base_url}/chat/completions"
-            payload = {"model": model, "messages": prompt, "max_tokens": 10, "temperature": candidate["temperature"]}
+            payload = {
+                "model": model,
+                "messages": prompt,
+                "max_tokens": 10,
+                "temperature": candidate["temperature"],
+            }
             try:
                 r = await client.post(url, headers=headers, json=payload)
                 if r.status_code == 200:
                     data = r.json()
-                    text = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                    text = (
+                        data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+                    )
                     if text.upper() == "OK":
                         return candidate
             except Exception:

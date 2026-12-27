@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
-import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Any, Dict, Tuple
 
 APPROVAL_REQUIRED = {
     "core/agent_loop.py",

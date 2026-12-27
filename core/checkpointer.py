@@ -1,9 +1,9 @@
+import hashlib
+import hmac
 import json
 import os
-import hmac
-import hashlib
-from typing import Optional, Any
 from pathlib import Path
+from typing import Optional
 
 CHECKPOINT_DIR = "checkpoints"
 HMAC_KEY = os.environ.get("HMAC_KEY", "default-dev-key").encode()
@@ -11,7 +11,7 @@ HMAC_KEY = os.environ.get("HMAC_KEY", "default-dev-key").encode()
 
 class Checkpointer:
     """Durable checkpointer for council state."""
-    
+
     def __init__(self, agent_id: str = "council"):
         self.agent_id = agent_id
         self.db_path = Path(CHECKPOINT_DIR)
@@ -33,6 +33,7 @@ class Checkpointer:
     def load_latest(self) -> Optional[dict]:
         """Load the latest valid checkpoint."""
         from tools.state_recovery import find_latest_valid_checkpoint, recover_from_checkpoint
+
         latest = find_latest_valid_checkpoint()
         if latest:
             return recover_from_checkpoint(latest)
@@ -68,6 +69,7 @@ def make_checkpointer(db_path):
     """SQLite LangGraph checkpointer usable from both sync and async code."""
     import asyncio
     import sqlite3
+
     from langgraph.checkpoint.sqlite import SqliteSaver
 
     class _Saver(SqliteSaver):

@@ -1,9 +1,10 @@
-import json
-import time
 import hashlib
+import json
 import sqlite3
+import time
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
+
 
 class CostAwareCache:
     """Persistent cache for LLM responses with TTL and cost tracking."""
@@ -16,7 +17,8 @@ class CostAwareCache:
 
     def _init_db(self):
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute("""
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS cache (
                     key TEXT PRIMARY KEY,
                     response TEXT NOT NULL,
@@ -25,7 +27,8 @@ class CostAwareCache:
                     cost REAL NOT NULL DEFAULT 0.0,
                     provider TEXT NOT NULL DEFAULT 'unknown'
                 )
-            """)
+            """
+            )
             conn.commit()
 
     def _make_key(self, prompt: str, model: str, params: Optional[Dict] = None) -> str:
@@ -33,13 +36,15 @@ class CostAwareCache:
         serialized = json.dumps(payload, sort_keys=True).encode()
         return hashlib.sha256(serialized).hexdigest()
 
-    def get(self, prompt: str, model: str, params: Optional[Dict] = None) -> Optional[Dict[str, Any]]:
+    def get(
+        self, prompt: str, model: str, params: Optional[Dict] = None
+    ) -> Optional[Dict[str, Any]]:
         key = self._make_key(prompt, model, params)
         now = time.time()
         with sqlite3.connect(self.db_path) as conn:
             row = conn.execute(
                 "SELECT response, created_at, expires_at, cost, provider FROM cache WHERE key = ?",
-                (key,)
+                (key,),
             ).fetchone()
         if row is None:
             return None
@@ -53,10 +58,18 @@ class CostAwareCache:
             "expires_at": expires_at,
             "cost": cost,
             "provider": provider,
-            "cached": True
+            "cached": True,
         }
 
-    def set(self, prompt: str, model: str, response: Any, cost: float = 0.0, provider: str = "unknown", ttl: Optional[int] = None) -> str:
+    def set(
+        self,
+        prompt: str,
+        model: str,
+        response: Any,
+        cost: float = 0.0,
+        provider: str = "unknown",
+        ttl: Optional[int] = None,
+    ) -> str:
         key = self._make_key(prompt, model, {})
         now = time.time()
         expires_at = now + (ttl if ttl is not None else self.default_ttl)
@@ -64,7 +77,7 @@ class CostAwareCache:
             conn.execute(
                 """INSERT OR REPLACE INTO cache (key, response, created_at, expires_at, cost, provider)
                    VALUES (?, ?, ?, ?, ?, ?)""",
-                (key, json.dumps(response), now, expires_at, cost, provider)
+                (key, json.dumps(response), now, expires_at, cost, provider),
             )
             conn.commit()
         return key
@@ -89,6 +102,8 @@ class CostAwareCache:
     def get_stats(self) -> Dict[str, Any]:
         with sqlite3.connect(self.db_path) as conn:
             total = conn.execute("SELECT COUNT(*) FROM cache").fetchone()[0]
-            expired = conn.execute("SELECT COUNT(*) FROM cache WHERE expires_at < ?", (time.time(),)).fetchone()[0]
+            expired = conn.execute(
+                "SELECT COUNT(*) FROM cache WHERE expires_at < ?", (time.time(),)
+            ).fetchone()[0]
             cost = self.get_total_cost()
         return {"total_entries": total, "expired_entries": expired, "total_cost": cost}

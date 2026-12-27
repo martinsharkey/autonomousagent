@@ -1,7 +1,8 @@
 import json
 import os
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List
+
 
 class SelfReflection:
     """Tool to log, categorize, and learn from errors and failures."""
@@ -22,7 +23,7 @@ class SelfReflection:
             "tool": tool_name,
             "error": str(error),
             "context": context or {},
-            "category": self._categorize_error(error)
+            "category": self._categorize_error(error),
         }
         with open(self.log_path, "r") as f:
             logs = json.load(f)
@@ -59,7 +60,9 @@ class SelfReflection:
         return {
             "total": len(logs),
             "categories": categories,
-            "most_common_tool": max(set(e["tool"] for e in logs), key=lambda t: sum(1 for e in logs if e["tool"] == t))
+            "most_common_tool": max(
+                set(e["tool"] for e in logs), key=lambda t: sum(1 for e in logs if e["tool"] == t)
+            ),
         }
 
     def suggest_improvements(self) -> List[str]:
@@ -70,7 +73,9 @@ class SelfReflection:
             return ["No errors recorded. Continue monitoring."]
         cats = summary["categories"]
         if "timeout" in cats and cats["timeout"] > 2:
-            suggestions.append("Increase timeout thresholds or implement retry with exponential backoff.")
+            suggestions.append(
+                "Increase timeout thresholds or implement retry with exponential backoff."
+            )
         if "permission" in cats and cats["permission"] > 2:
             suggestions.append("Review access rights and API keys for required resources.")
         if "missing_resource" in cats and cats["missing_resource"] > 2:

@@ -1,11 +1,11 @@
-import os
-import json
 import hashlib
+import json
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, Tuple
 
 from core.checkpointer import Checkpointer
 from core.health_monitor import HealthMonitor
+
 
 class StateRecoveryValidator:
     """
@@ -24,33 +24,33 @@ class StateRecoveryValidator:
         Returns (is_valid, error_message).
         """
         checkpoint_path = self.checkpoint_dir / f"{checkpoint_id}.json"
-        
+
         if not checkpoint_path.exists():
             return False, f"Checkpoint {checkpoint_id} not found"
 
         try:
             # Load and validate JSON structure
-            with open(checkpoint_path, 'r') as f:
+            with open(checkpoint_path, "r") as f:
                 checkpoint_data = json.load(f)
 
             # Validate required fields
-            required_fields = ['state', 'metadata', 'timestamp', 'checksum']
+            required_fields = ["state", "metadata", "timestamp", "checksum"]
             for field in required_fields:
                 if field not in checkpoint_data:
                     return False, f"Missing required field: {field}"
 
             # Verify checksum
-            calculated_checksum = self._calculate_checksum(checkpoint_data['state'])
-            if calculated_checksum != checkpoint_data['checksum']:
+            calculated_checksum = self._calculate_checksum(checkpoint_data["state"])
+            if calculated_checksum != checkpoint_data["checksum"]:
                 return False, "Checksum mismatch - checkpoint may be corrupted"
 
             # Validate state structure
-            if not self._validate_state_structure(checkpoint_data['state']):
+            if not self._validate_state_structure(checkpoint_data["state"]):
                 return False, "Invalid state structure"
 
             # Check health metrics
             health_status = self.health_monitor.check_system_health()
-            if not health_status.get('healthy', False):
+            if not health_status.get("healthy", False):
                 return False, f"System unhealthy: {health_status.get('message', 'Unknown')}"
 
             return True, "Checkpoint valid"
@@ -67,7 +67,7 @@ class StateRecoveryValidator:
 
     def _validate_state_structure(self, state: Dict) -> bool:
         """Validate the structure of agent state."""
-        required_sections = ['agent_config', 'goals', 'memory', 'tools']
+        required_sections = ["agent_config", "goals", "memory", "tools"]
         for section in required_sections:
             if section not in state:
                 return False
@@ -85,11 +85,11 @@ class StateRecoveryValidator:
         try:
             # Load validated checkpoint
             checkpoint_path = self.checkpoint_dir / f"{checkpoint_id}.json"
-            with open(checkpoint_path, 'r') as f:
+            with open(checkpoint_path, "r") as f:
                 checkpoint_data = json.load(f)
 
             # Restore state
-            self.checkpointer.restore_state(checkpoint_data['state'])
+            self.checkpointer.restore_state(checkpoint_data["state"])
             return True, f"Successfully recovered from checkpoint {checkpoint_id}"
 
         except Exception as e:
@@ -98,7 +98,7 @@ class StateRecoveryValidator:
     def list_valid_checkpoints(self) -> Dict[str, str]:
         """List all valid checkpoints with their validation status."""
         valid_checkpoints = {}
-        
+
         if not self.checkpoint_dir.exists():
             return valid_checkpoints
 
@@ -108,7 +108,7 @@ class StateRecoveryValidator:
             valid_checkpoints[checkpoint_id] = {
                 "valid": is_valid,
                 "message": msg,
-                "path": str(checkpoint_file)
+                "path": str(checkpoint_file),
             }
 
         return valid_checkpoints
@@ -117,24 +117,16 @@ class StateRecoveryValidator:
 def register_tool():
     """Register the state recovery validator as a tool."""
     validator = StateRecoveryValidator()
-    
+
     def validate_checkpoint_tool(checkpoint_id: str) -> Dict:
         """Validate a checkpoint for recovery."""
         is_valid, message = validator.validate_checkpoint(checkpoint_id)
-        return {
-            "valid": is_valid,
-            "message": message,
-            "checkpoint_id": checkpoint_id
-        }
+        return {"valid": is_valid, "message": message, "checkpoint_id": checkpoint_id}
 
     def recover_checkpoint_tool(checkpoint_id: str) -> Dict:
         """Recover agent state from a checkpoint."""
         success, message = validator.recover_from_checkpoint(checkpoint_id)
-        return {
-            "success": success,
-            "message": message,
-            "checkpoint_id": checkpoint_id
-        }
+        return {"success": success, "message": message, "checkpoint_id": checkpoint_id}
 
     def list_checkpoints_tool() -> Dict:
         """List all available checkpoints with validation status."""
@@ -152,12 +144,12 @@ def register_tool():
                     "properties": {
                         "checkpoint_id": {
                             "type": "string",
-                            "description": "ID of the checkpoint to validate"
+                            "description": "ID of the checkpoint to validate",
                         }
                     },
-                    "required": ["checkpoint_id"]
+                    "required": ["checkpoint_id"],
                 },
-                "handler": validate_checkpoint_tool
+                "handler": validate_checkpoint_tool,
             },
             {
                 "name": "recover_checkpoint",
@@ -167,22 +159,18 @@ def register_tool():
                     "properties": {
                         "checkpoint_id": {
                             "type": "string",
-                            "description": "ID of the checkpoint to recover from"
+                            "description": "ID of the checkpoint to recover from",
                         }
                     },
-                    "required": ["checkpoint_id"]
+                    "required": ["checkpoint_id"],
                 },
-                "handler": recover_checkpoint_tool
+                "handler": recover_checkpoint_tool,
             },
             {
                 "name": "list_checkpoints",
                 "description": "List all available checkpoints with validation status",
-                "parameters": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                },
-                "handler": list_checkpoints_tool
-            }
-        ]
+                "parameters": {"type": "object", "properties": {}, "required": []},
+                "handler": list_checkpoints_tool,
+            },
+        ],
     }

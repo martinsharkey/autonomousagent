@@ -15,8 +15,7 @@ Unified schema:
 }
 """
 
-import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 
 def normalize_response(response: Dict[str, Any], provider: str) -> Dict[str, Any]:
@@ -76,7 +75,11 @@ def normalize_response(response: Dict[str, Any], provider: str) -> Dict[str, Any
             normalized["usage"] = _normalize_usage(response["usage"])
 
     # Google-style (Gemini)
-    elif "candidates" in response and isinstance(response["candidates"], list) and response["candidates"]:
+    elif (
+        "candidates" in response
+        and isinstance(response["candidates"], list)
+        and response["candidates"]
+    ):
         candidate = response["candidates"][0]
         if "content" in candidate and isinstance(candidate["content"], dict):
             parts = candidate["content"].get("parts", [])
@@ -108,7 +111,9 @@ def _normalize_usage(usage: Dict[str, Any]) -> Dict[str, int]:
     """Normalize usage dict to standard token counts."""
     return {
         "prompt_tokens": int(usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0),
-        "completion_tokens": int(usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0),
+        "completion_tokens": int(
+            usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0
+        ),
         "total_tokens": int(usage.get("total_tokens", 0) or 0),
     }
 

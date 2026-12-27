@@ -2,10 +2,10 @@
 """Tool to log mutation outcomes and adjust learning rate based on success rate."""
 import json
 import os
-from collections import deque
 
 FEEDBACK_FILE = "evolution_feedback.json"
 WINDOW_SIZE = 20
+
 
 def load_feedback():
     if os.path.exists(FEEDBACK_FILE):
@@ -13,9 +13,11 @@ def load_feedback():
             return json.load(f)
     return {"outcomes": [], "learning_rate": 0.1}
 
+
 def save_feedback(data):
     with open(FEEDBACK_FILE, "w") as f:
         json.dump(data, f, indent=2)
+
 
 def record_outcome(success: bool):
     data = load_feedback()
@@ -34,11 +36,14 @@ def record_outcome(success: bool):
     save_feedback(data)
     return data["learning_rate"]
 
+
 def get_learning_rate():
     return load_feedback()["learning_rate"]
 
+
 if __name__ == "__main__":
     import sys
+
     if len(sys.argv) > 1 and sys.argv[1] == "record":
         success = sys.argv[2].lower() == "true"
         new_lr = record_outcome(success)

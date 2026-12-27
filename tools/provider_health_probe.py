@@ -7,10 +7,10 @@ prefer healthy providers.
 """
 
 import json
-import time
 import threading
+import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 # Simple in-memory store for health metrics
 _health_store: Dict[str, Dict] = {}
@@ -28,8 +28,16 @@ def _load_providers() -> List[Dict]:
         # For simplicity, assume YAML is converted to JSON; here we just return a placeholder.
         # In real implementation, parse YAML.
         return [
-            {"name": "openai", "base_url": "https://api.openai.com/v1", "api_key_env": "OPENAI_API_KEY"},
-            {"name": "anthropic", "base_url": "https://api.anthropic.com/v1", "api_key_env": "ANTHROPIC_API_KEY"},
+            {
+                "name": "openai",
+                "base_url": "https://api.openai.com/v1",
+                "api_key_env": "OPENAI_API_KEY",
+            },
+            {
+                "name": "anthropic",
+                "base_url": "https://api.anthropic.com/v1",
+                "api_key_env": "ANTHROPIC_API_KEY",
+            },
             {"name": "local", "base_url": "http://localhost:11434/v1", "api_key_env": ""},
         ]
     return []
@@ -38,12 +46,14 @@ def _load_providers() -> List[Dict]:
 def _probe_provider(provider: Dict) -> Dict:
     """Send a lightweight request to the provider and measure latency."""
     import requests
+
     start = time.time()
     try:
         headers = {"Content-Type": "application/json"}
         api_key = provider.get("api_key_env", "")
         if api_key:
             import os
+
             key = os.getenv(api_key, "")
             if key:
                 headers["Authorization"] = f"Bearer {key}"

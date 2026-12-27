@@ -9,16 +9,15 @@ and requires explicit confirmation for any destructive operations.
 
 import argparse
 import json
-import os
 import sqlite3
 import sys
-from datetime import datetime
 from pathlib import Path
 
 # Add project root to path for imports
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.checkpointer import Checkpointer  # Assuming this exists
+from core.checkpointer import Checkpointer  # Assuming this exists  # noqa: E402
+
 
 class StateVerifier:
     def __init__(self, data_dir: str = "data", dry_run: bool = True):
@@ -55,7 +54,7 @@ class StateVerifier:
         """Check JSON state files for parseability and required keys."""
         for json_file in self.data_dir.glob("*.json"):
             try:
-                with open(json_file, 'r') as f:
+                with open(json_file, "r") as f:
                     data = json.load(f)
                 # Basic check: must be a dict or list
                 if not isinstance(data, (dict, list)):
@@ -123,10 +122,13 @@ class StateVerifier:
                 self.recover(issue)
         return 1 if issues else 0
 
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Verify and recover local state")
     parser.add_argument("--data-dir", default="data", help="Path to data directory")
-    parser.add_argument("--dry-run", action="store_true", help="Only report issues without making changes")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Only report issues without making changes"
+    )
     args = parser.parse_args()
 
     verifier = StateVerifier(data_dir=args.data_dir, dry_run=args.dry_run)

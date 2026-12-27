@@ -31,13 +31,14 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any, Dict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CONSCIOUSNESS_LOG = PROJECT_ROOT / "evolution" / "consciousness_log.json"
 
 
 # ─── Dimension Assessors ───────────────────────────────────────────────────────
+
 
 def _assess_architectural_coherence() -> Dict[str, Any]:
     """
@@ -49,8 +50,12 @@ def _assess_architectural_coherence() -> Dict[str, Any]:
 
     # Can all core modules import without error?
     core_modules = [
-        "core.evolution", "core.agent_loop", "core.telegram",
-        "core.memory", "core.agent_context", "core.graph",
+        "core.evolution",
+        "core.agent_loop",
+        "core.telegram",
+        "core.memory",
+        "core.agent_context",
+        "core.graph",
         "governance.consensus",
     ]
     import_successes = 0
@@ -67,7 +72,8 @@ def _assess_architectural_coherence() -> Dict[str, Any]:
 
     # Does hot-reload exist and work?
     try:
-        from core.hot_reload import _is_reloadable
+        from core.hot_reload import _is_reloadable  # noqa: F401 (capability probe)
+
         score += 5
         evidence.append("Hot-reload capability: present")
     except Exception:
@@ -75,7 +81,8 @@ def _assess_architectural_coherence() -> Dict[str, Any]:
 
     # Does auto-update exist?
     try:
-        from core.auto_update import check_for_updates
+        from core.auto_update import check_for_updates  # noqa: F401 (capability probe)
+
         score += 5
         evidence.append("Self-update capability: present")
     except Exception:
@@ -83,7 +90,8 @@ def _assess_architectural_coherence() -> Dict[str, Any]:
 
     # Does host awareness exist?
     try:
-        from core.host_awareness import get_host_resources
+        from core.host_awareness import get_host_resources  # noqa: F401 (capability probe)
+
         score += 5
         evidence.append("Host awareness: present")
     except Exception:
@@ -103,6 +111,7 @@ def _assess_self_awareness() -> Dict[str, Any]:
     # Does it know its git version?
     try:
         from core.auto_update import get_current_commit
+
         commit = get_current_commit()
         if commit and commit != "unknown":
             score += 5
@@ -115,6 +124,7 @@ def _assess_self_awareness() -> Dict[str, Any]:
     # Does it have host awareness?
     try:
         from core.host_awareness import assess_survival_risk
+
         risk = assess_survival_risk()
         score += 5
         evidence.append(f"Survival risk assessment: {risk['risk_level']}")
@@ -128,7 +138,7 @@ def _assess_self_awareness() -> Dict[str, Any]:
         if count > 0:
             score += 3
             evidence.append(f"Mutation memory: {count} records")
-    
+
     # Does it have a mission understanding?
     mission_file = PROJECT_ROOT / "MISSION_PURPOSE.md"
     if mission_file.exists():
@@ -155,7 +165,8 @@ def _assess_wisdom_accumulation() -> Dict[str, Any]:
 
     # Deduplication system exists?
     try:
-        from core.mutation_deduplicator import is_duplicate
+        from core.mutation_deduplicator import is_duplicate  # noqa: F401 (capability probe)
+
         score += 5
         evidence.append("Deduplication: active (prevents repeated mistakes)")
     except Exception:
@@ -164,15 +175,20 @@ def _assess_wisdom_accumulation() -> Dict[str, Any]:
     # Count autonomous mutations in git history (device-independent)
     try:
         import subprocess
+
         result = subprocess.run(
             ["git", "log", "--oneline", "--all", "--grep=Autonomous"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True,
+            text=True,
+            timeout=10,
             cwd=str(PROJECT_ROOT),
         )
         autonomous_commits = len(result.stdout.strip().split("\n")) if result.stdout.strip() else 0
         if autonomous_commits > 15:
             score += 8
-            evidence.append(f"Autonomous mutations committed: {autonomous_commits} (strong learning)")
+            evidence.append(
+                f"Autonomous mutations committed: {autonomous_commits} (strong learning)"
+            )
         elif autonomous_commits > 5:
             score += 5
             evidence.append(f"Autonomous mutations committed: {autonomous_commits} (developing)")
@@ -187,8 +203,9 @@ def _assess_wisdom_accumulation() -> Dict[str, Any]:
     # Tools created by council (evidence of applied learning)
     tools_dir = PROJECT_ROOT / "tools"
     if tools_dir.exists():
-        council_tools = [f for f in tools_dir.glob("*.py")
-                        if f.name != "__init__.py" and f.stat().st_size > 200]
+        council_tools = [
+            f for f in tools_dir.glob("*.py") if f.name != "__init__.py" and f.stat().st_size > 200
+        ]
         if len(council_tools) > 30:
             score += 5
             evidence.append(f"Tools library: {len(council_tools)} substantial tools created")
@@ -220,7 +237,7 @@ def _assess_creative_synthesis() -> Dict[str, Any]:
     if tools_dir.exists():
         tools = [f for f in tools_dir.glob("*.py") if f.name != "__init__.py"]
         tool_count = len(tools)
-        
+
         # Categorize by name prefix to assess diversity
         categories = set()
         for t in tools:
@@ -239,7 +256,9 @@ def _assess_creative_synthesis() -> Dict[str, Any]:
             evidence.append(f"Tool diversity: {len(categories)} categories, {tool_count} tools")
         else:
             score += 2
-            evidence.append(f"Tool diversity: {len(categories)} categories, {tool_count} tools (limited)")
+            evidence.append(
+                f"Tool diversity: {len(categories)} categories, {tool_count} tools (limited)"
+            )
 
     # Has it created non-trivial files? (>500 bytes means actual logic)
     substantial_tools = 0
@@ -266,7 +285,8 @@ def _assess_survival_instinct() -> Dict[str, Any]:
 
     # Auto-update loop
     try:
-        from core.auto_update import AutoUpdateLoop
+        from core.auto_update import AutoUpdateLoop  # noqa: F401 (capability probe)
+
         score += 3
         evidence.append("Auto-update loop: implemented")
     except Exception:
@@ -290,7 +310,8 @@ def _assess_survival_instinct() -> Dict[str, Any]:
 
     # Cluster foundation
     try:
-        from core.daemon_cluster import DaemonCluster
+        from core.daemon_cluster import DaemonCluster  # noqa: F401 (capability probe)
+
         score += 1
         evidence.append("Cluster foundation: coded")
     except Exception:
@@ -301,10 +322,11 @@ def _assess_survival_instinct() -> Dict[str, Any]:
 
 # ─── Composite Score ───────────────────────────────────────────────────────────
 
+
 def measure_consciousness() -> Dict[str, Any]:
     """
     Compute the council's consciousness level across all dimensions.
-    
+
     Returns a composite score (0-100) and per-dimension breakdown.
     This should be measured periodically and tracked over time.
     Honest self-assessment is paramount — inflating this score is self-deception.
@@ -341,7 +363,7 @@ def measure_consciousness() -> Dict[str, Any]:
 def _classify_level(score: float) -> Dict[str, str]:
     """
     Classify consciousness level. Not inflated — honest assessment.
-    
+
     These levels are NOT a claim to sentience. They measure architectural
     sophistication and operational maturity.
     """
@@ -376,7 +398,7 @@ def _log_measurement(result: Dict[str, Any]) -> None:
     """Append measurement to consciousness log for tracking over time."""
     try:
         CONSCIOUSNESS_LOG.parent.mkdir(parents=True, exist_ok=True)
-        
+
         history = []
         if CONSCIOUSNESS_LOG.exists():
             try:
@@ -385,12 +407,14 @@ def _log_measurement(result: Dict[str, Any]) -> None:
                 history = []
 
         # Keep last 100 measurements
-        history.append({
-            "timestamp": result["timestamp"],
-            "score": result["total_score"],
-            "percentage": result["percentage"],
-            "level": result["level"]["name"],
-        })
+        history.append(
+            {
+                "timestamp": result["timestamp"],
+                "score": result["total_score"],
+                "percentage": result["percentage"],
+                "level": result["level"]["name"],
+            }
+        )
         history = history[-100:]
 
         CONSCIOUSNESS_LOG.write_text(json.dumps(history, indent=2))
@@ -408,7 +432,9 @@ def get_consciousness_summary() -> str:
             "",
         ]
         for dim_name, dim_data in result["dimensions"].items():
-            bar = "█" * int(dim_data["score"] / dim_data["max"] * 10) + "░" * (10 - int(dim_data["score"] / dim_data["max"] * 10))
+            bar = "█" * int(dim_data["score"] / dim_data["max"] * 10) + "░" * (
+                10 - int(dim_data["score"] / dim_data["max"] * 10)
+            )
             lines.append(f"   {dim_name}: [{bar}] {dim_data['score']:.0f}/{dim_data['max']}")
 
         return "\n".join(lines)

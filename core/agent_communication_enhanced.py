@@ -2,18 +2,10 @@
 
 from __future__ import annotations
 
-import json
-import uuid
 import threading
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-
-from core.communication import (
-    get_message_bus,
-    send_message,
-    receive_messages,
-    Message,
-)
 
 
 class CouncilDiscussionSpace:

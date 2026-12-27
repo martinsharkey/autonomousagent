@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from core.agent_config import get_config_store
-from core.evolution import get_evolution_engine
 from core.evaluation import run_evaluation_suite
+from core.evolution import get_evolution_engine
 
 
 def start_canary(mutation_id: str) -> Dict[str, Any]:
@@ -132,7 +132,7 @@ def rollout_status(mutation_id: str) -> Dict[str, Any]:
     current_idx = mutation.rollout_current_index or 0
     completed = targets[:current_idx]
     current = targets[current_idx] if current_idx < len(targets) else None
-    pending = targets[current_idx + 1:]
+    pending = targets[current_idx + 1 :]
 
     config_store = get_config_store()
     versions = {}
@@ -162,6 +162,7 @@ def _fleet_targets(canary_agent: str) -> List[str]:
 
 def _utc_now() -> str:
     from datetime import datetime, timezone
+
     return datetime.now(timezone.utc).isoformat()
 
 

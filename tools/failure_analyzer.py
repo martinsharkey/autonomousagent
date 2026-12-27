@@ -1,9 +1,10 @@
-import json
-from typing import Dict, List, Optional
-from dataclasses import dataclass
-from collections import defaultdict
 import sqlite3
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Dict, List
+
 from core.goals import GoalStore
+
 
 @dataclass
 class FailurePattern:
@@ -13,6 +14,7 @@ class FailurePattern:
     affected_goals: List[str]
     suggested_improvements: List[str]
     severity: float  # 0.0 to 1.0
+
 
 class FailureAnalyzer:
     def __init__(self, db_path: str = "core/agent_state.db"):
@@ -32,7 +34,7 @@ class FailureAnalyzer:
             ORDER BY timestamp DESC
             LIMIT ?
             """,
-            (limit,)
+            (limit,),
         )
         trajectories = cursor.fetchall()
 
@@ -65,9 +67,9 @@ class FailureAnalyzer:
                         "Review goal criteria and evaluation metrics",
                         "Adjust strategy parameters for this goal",
                         "Check tool availability and reliability for this goal",
-                        "Consider splitting this goal into sub-goals"
+                        "Consider splitting this goal into sub-goals",
                     ],
-                    severity=min(failure_rate, 0.9)  # Cap severity at 0.9
+                    severity=min(failure_rate, 0.9),  # Cap severity at 0.9
                 )
                 patterns.append(pattern)
 
@@ -94,9 +96,9 @@ class FailureAnalyzer:
                         f"Review tool implementation for {tool_name}",
                         "Check tool dependencies and environment",
                         "Consider alternative tools or implementations",
-                        "Add more robust error handling in the tool"
+                        "Add more robust error handling in the tool",
                     ],
-                    severity=min(count / 20.0, 0.8)  # Normalize and cap
+                    severity=min(count / 20.0, 0.8),  # Normalize and cap
                 )
                 patterns.append(pattern)
 
@@ -108,31 +110,37 @@ class FailureAnalyzer:
         recommendations = {
             "patterns": [p.__dict__ for p in patterns],
             "actions": [],
-            "priorities": []
+            "priorities": [],
         }
 
         # Generate recommendations based on patterns
         for pattern in patterns:
             if pattern.severity > 0.5:
-                recommendations["priorities"].append({
-                    "pattern_id": pattern.pattern_id,
-                    "severity": pattern.severity,
-                    "action": f"Address high-severity failure pattern: {pattern.description}"
-                })
+                recommendations["priorities"].append(
+                    {
+                        "pattern_id": pattern.pattern_id,
+                        "severity": pattern.severity,
+                        "action": f"Address high-severity failure pattern: {pattern.description}",
+                    }
+                )
 
             # Add specific actions for each pattern type
             if "goal" in pattern.pattern_id:
-                recommendations["actions"].append({
-                    "type": "goal_review",
-                    "target": pattern.affected_goals[0],
-                    "details": pattern.suggested_improvements
-                })
+                recommendations["actions"].append(
+                    {
+                        "type": "goal_review",
+                        "target": pattern.affected_goals[0],
+                        "details": pattern.suggested_improvements,
+                    }
+                )
             elif "tool" in pattern.pattern_id:
-                recommendations["actions"].append({
-                    "type": "tool_review",
-                    "target": pattern.pattern_id.split("_")[1],
-                    "details": pattern.suggested_improvements
-                })
+                recommendations["actions"].append(
+                    {
+                        "type": "tool_review",
+                        "target": pattern.pattern_id.split("_")[1],
+                        "details": pattern.suggested_improvements,
+                    }
+                )
 
         return recommendations
 

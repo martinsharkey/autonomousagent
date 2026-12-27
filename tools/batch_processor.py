@@ -3,6 +3,7 @@ import time
 from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional
 
+
 class BatchProcessor:
     """Quota-aware batch request processor for optimizing free tier usage."""
 
@@ -43,11 +44,13 @@ class BatchProcessor:
         """Add a request to the batch queue."""
         key = f"{provider}:{model}"
         async with self._lock:
-            self._queues[key].append({
-                "payload": payload,
-                "callback": callback,
-                "timestamp": time.time(),
-            })
+            self._queues[key].append(
+                {
+                    "payload": payload,
+                    "callback": callback,
+                    "timestamp": time.time(),
+                }
+            )
             if len(self._queues[key]) >= self.max_batch_size:
                 await self._flush_key(key)
 
@@ -64,16 +67,16 @@ class BatchProcessor:
             remaining = self.quota_limits[provider] - len(batch)
             if remaining < 0:
                 # Exceeded quota, drop excess or log
-                batch = batch[:self.quota_limits[provider]]
+                batch = batch[: self.quota_limits[provider]]
                 self.quota_limits[provider] = 0
             else:
                 self.quota_limits[provider] = remaining
         # Execute batch (simplified: call each callback with payload)
         for req in batch:
             try:
-                result = await req["callback"](req["payload"])
+                await req["callback"](req["payload"])
                 # Optionally handle result
-            except Exception as e:
+            except Exception:
                 # Log error, could implement retry
                 pass
 

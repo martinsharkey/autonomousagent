@@ -8,8 +8,6 @@ snapshot when corruption or missing state is detected.
 
 import hashlib
 import json
-import os
-import shutil
 import time
 from pathlib import Path
 
@@ -121,7 +119,10 @@ def run_recovery() -> dict:
         snapshots = sorted(SNAPSHOT_DIR.glob("snapshot_*.json"))
         if snapshots:
             last_snapshot = snapshots[-1]
-        if last_snapshot is None or (time.time() - last_snapshot.stat().st_mtime) > SNAPSHOT_INTERVAL:
+        if (
+            last_snapshot is None
+            or (time.time() - last_snapshot.stat().st_mtime) > SNAPSHOT_INTERVAL
+        ):
             _snapshot_state()
             result["action"] = "snapshot_created"
             result["details"] = {"message": "New state snapshot created."}

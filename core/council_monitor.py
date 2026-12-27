@@ -13,7 +13,7 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Any, Dict, List
 
 try:
     from core.communication import get_message_bus
@@ -80,15 +80,17 @@ class CouncilMonitor:
                 if key in self.seen_messages:
                     continue
                 self.seen_messages.add(key)
-                events.append(self._entry(
-                    "communication",
-                    getattr(msg, "sender", "unknown"),
-                    {
-                        "message_type": getattr(msg, "message_type", "unknown"),
-                        "receiver": getattr(msg, "receiver", "unknown"),
-                        "content": getattr(msg, "content", {}),
-                    },
-                ))
+                events.append(
+                    self._entry(
+                        "communication",
+                        getattr(msg, "sender", "unknown"),
+                        {
+                            "message_type": getattr(msg, "message_type", "unknown"),
+                            "receiver": getattr(msg, "receiver", "unknown"),
+                            "content": getattr(msg, "content", {}),
+                        },
+                    )
+                )
         except Exception:
             pass
         return events
@@ -106,17 +108,19 @@ class CouncilMonitor:
                 if gid in self.seen_goals:
                     continue
                 self.seen_goals.add(gid)
-                events.append(self._entry(
-                    "goal",
-                    goal.get("assigned_agent", "unassigned"),
-                    {
-                        "goal_id": gid,
-                        "status": status,
-                        "description": goal.get("description", "")[:200],
-                        "result_summary": goal.get("result_summary", ""),
-                        "reward": goal.get("reward"),
-                    },
-                ))
+                events.append(
+                    self._entry(
+                        "goal",
+                        goal.get("assigned_agent", "unassigned"),
+                        {
+                            "goal_id": gid,
+                            "status": status,
+                            "description": goal.get("description", "")[:200],
+                            "result_summary": goal.get("result_summary", ""),
+                            "reward": goal.get("reward"),
+                        },
+                    )
+                )
         except Exception:
             pass
         return events
@@ -138,17 +142,19 @@ class CouncilMonitor:
                 try:
                     with open(cycle_file, "r", encoding="utf-8") as f:
                         data = json.load(f)
-                    events.append(self._entry(
-                        "cycle",
-                        agent_dir.name,
-                        {
-                            "cycle_file": cycle_file.name,
-                            "cycle": data.get("cycle"),
-                            "performance": data.get("performance", {}),
-                            "curiosity_score": data.get("curiosity_score"),
-                            "duration_seconds": data.get("duration_seconds"),
-                        },
-                    ))
+                    events.append(
+                        self._entry(
+                            "cycle",
+                            agent_dir.name,
+                            {
+                                "cycle_file": cycle_file.name,
+                                "cycle": data.get("cycle"),
+                                "performance": data.get("performance", {}),
+                                "curiosity_score": data.get("curiosity_score"),
+                                "duration_seconds": data.get("duration_seconds"),
+                            },
+                        )
+                    )
                 except Exception:
                     pass
         return events
@@ -167,18 +173,20 @@ class CouncilMonitor:
                 if mid in self.seen_messages:
                     continue
                 self.seen_messages.add(mid)
-                events.append(self._entry(
-                    "mutation",
-                    data.get("agent_name", "unknown"),
-                    {
-                        "mutation_id": mid,
-                        "status": data.get("status"),
-                        "description": data.get("description", "")[:200],
-                        "rollout_state": data.get("rollout_state"),
-                        "quality_score": data.get("quality_score"),
-                        "mission_pillar": data.get("mission_pillar"),
-                    },
-                ))
+                events.append(
+                    self._entry(
+                        "mutation",
+                        data.get("agent_name", "unknown"),
+                        {
+                            "mutation_id": mid,
+                            "status": data.get("status"),
+                            "description": data.get("description", "")[:200],
+                            "rollout_state": data.get("rollout_state"),
+                            "quality_score": data.get("quality_score"),
+                            "mission_pillar": data.get("mission_pillar"),
+                        },
+                    )
+                )
             except Exception:
                 pass
         return events
@@ -188,23 +196,26 @@ class CouncilMonitor:
         for agent in ["autobot", "alpha_evaluator", "beta_worker"]:
             try:
                 from core.data_logger import get_trajectories
+
                 entries = get_trajectories(agent_name=agent, limit=10)
                 for entry in entries:
                     tid = entry.get("trajectory_id") or entry.get("session_id")
                     if tid in self.seen_trajectories:
                         continue
                     self.seen_trajectories.add(tid)
-                    events.append(self._entry(
-                        "trajectory",
-                        agent,
-                        {
-                            "trajectory_id": tid,
-                            "prompt": (entry.get("prompt") or "")[:220],
-                            "response": (entry.get("response") or "")[:220],
-                            "reward": entry.get("reward"),
-                            "metadata": entry.get("metadata", {}),
-                        },
-                    ))
+                    events.append(
+                        self._entry(
+                            "trajectory",
+                            agent,
+                            {
+                                "trajectory_id": tid,
+                                "prompt": (entry.get("prompt") or "")[:220],
+                                "response": (entry.get("response") or "")[:220],
+                                "reward": entry.get("reward"),
+                                "metadata": entry.get("metadata", {}),
+                            },
+                        )
+                    )
             except Exception:
                 pass
         return events
@@ -212,9 +223,11 @@ class CouncilMonitor:
     def _poll_reasoning_traces(self) -> List[Dict[str, Any]]:
         events = []
         try:
-            from core.graph import app
+            from core.graph import app  # noqa: F401 (loads the graph)
+
             for agent in ["autobot", "alpha_evaluator", "beta_worker"]:
                 from core.state import AgentState
+
                 state: AgentState = {
                     "messages": [],
                     "loop_count": 0,
@@ -226,7 +239,11 @@ class CouncilMonitor:
                     "active_mutation_id": None,
                     "proposed_mutation_code": None,
                     "mission_rationale": None,
-                    "council_votes": {"autobot": None, "alpha_evaluator": None, "beta_worker": None},
+                    "council_votes": {
+                        "autobot": None,
+                        "alpha_evaluator": None,
+                        "beta_worker": None,
+                    },
                     "mission_scores": {"autobot": 0.0, "alpha_evaluator": 0.0, "beta_worker": 0.0},
                     "operator_override": None,
                     "operator_override_rationale": None,
@@ -257,7 +274,9 @@ class CouncilMonitor:
     def run(self) -> None:
         print(f"[MONITOR] Council monitoring started for {self.duration}s")
         print(f"[MONITOR] Logs directory: {LOGS_DIR}")
-        print(f"[MONITOR] Watching: communication, goals, mutations, trajectories, reasoning traces\n")
+        print(
+            "[MONITOR] Watching: communication, goals, mutations, trajectories, reasoning traces\n"
+        )
 
         last_summary = time.time()
         all_events: List[Dict[str, Any]] = []
@@ -291,7 +310,9 @@ class CouncilMonitor:
         except KeyboardInterrupt:
             print("\n[MONITOR] Interrupted")
 
-        session_file = LOGS_DIR / f"monitor_session_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.json"
+        session_file = (
+            LOGS_DIR / f"monitor_session_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.json"
+        )
         _write_session_log(session_file.name, all_events)
         print(f"\n[MONITOR] Session log written: {session_file}")
         print(f"[MONITOR] Total events captured: {len(all_events)}")
@@ -320,19 +341,24 @@ class CouncilMonitor:
         if goals:
             latest = goals[-1]
             content = latest.get("content", {})
-            print(f"  Latest goal: [{latest.get('source')}] {content.get('status')} | {content.get('description')[:120]}")
+            print(
+                f"  Latest goal: [{latest.get('source')}] {content.get('status')} | {content.get('description')[:120]}"
+            )
 
         mutations = [e for e in events if e.get("category") == "mutation"]
         if mutations:
             latest = mutations[-1]
             content = latest.get("content", {})
-            print(f"  Latest mutation: [{latest.get('source')}] {content.get('status')} | {content.get('description')[:120]}")
+            print(
+                f"  Latest mutation: [{latest.get('source')}] {content.get('status')} | {content.get('description')[:120]}"
+            )
 
 
 def start_background_monitor(poll_interval: float = 1.0, duration: float = 300.0):
     monitor = CouncilMonitor(poll_interval=poll_interval, duration=duration)
     try:
         import threading
+
         thread = threading.Thread(target=monitor.run, daemon=True)
         thread.start()
         return thread

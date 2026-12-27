@@ -44,7 +44,6 @@ CORE_MODULES = [
     "core.agent_config",
     "core.agent_context",
     "core.checkpointer",
-    "core.llm_router",
     "core.llm_provider",
     "core.editor_tool",
     "core.mutation_deduplicator",

@@ -14,22 +14,28 @@ import ast
 import difflib
 import json
 import os
-import re
 from pathlib import Path
-from typing import Dict, Any, Optional, Tuple
+from typing import Any, Dict, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Paths that CANNOT be modified by the editor tool
 EDITOR_DENYLIST = {
-    ".env", ".git", "secrets/", "autonomous_loops/",
+    ".env",
+    ".git",
+    "secrets/",
+    "autonomous_loops/",
     "council_daemon.py",  # Operator-only
 }
 
 # Paths that require extra validation but are allowed
 EDITOR_SENSITIVE = {
-    "core/agent_loop.py", "core/api_router.py", "core/evolution.py",
-    "core/telegram.py", "core/graph.py", "core/planning.py",
+    "core/agent_loop.py",
+    "core/api_router.py",
+    "core/evolution.py",
+    "core/telegram.py",
+    "core/graph.py",
+    "core/planning.py",
 }
 
 # Maximum file size the editor will handle (100KB)
@@ -76,7 +82,8 @@ def _generate_diff(original: str, modified: str, file_path: str) -> str:
     original_lines = original.splitlines(keepends=True)
     modified_lines = modified.splitlines(keepends=True)
     diff = difflib.unified_diff(
-        original_lines, modified_lines,
+        original_lines,
+        modified_lines,
         fromfile=f"a/{file_path}",
         tofile=f"b/{file_path}",
     )
@@ -108,7 +115,10 @@ def editor_read(file_path: str) -> Dict[str, Any]:
         return {"success": False, "error": f"Read error: {str(e)}"}
 
     if len(content) > MAX_FILE_SIZE:
-        return {"success": False, "error": f"File too large ({len(content)} bytes > {MAX_FILE_SIZE})"}
+        return {
+            "success": False,
+            "error": f"File too large ({len(content)} bytes > {MAX_FILE_SIZE})",
+        }
 
     return {
         "success": True,
@@ -133,7 +143,10 @@ def editor_write(file_path: str, content: str) -> Dict[str, Any]:
         return {"success": False, "error": err}
 
     if len(content) > MAX_WRITE_SIZE:
-        return {"success": False, "error": f"Content too large ({len(content)} bytes > {MAX_WRITE_SIZE})"}
+        return {
+            "success": False,
+            "error": f"Content too large ({len(content)} bytes > {MAX_WRITE_SIZE})",
+        }
 
     # Python files must pass AST validation
     if file_path.endswith(".py"):
@@ -159,7 +172,9 @@ def editor_write(file_path: str, content: str) -> Dict[str, Any]:
         return {"success": False, "error": f"Write error: {str(e)}"}
 
     diff = _generate_diff(original, content, file_path)
-    lines_changed = sum(1 for line in diff.splitlines() if line.startswith("+") or line.startswith("-"))
+    lines_changed = sum(
+        1 for line in diff.splitlines() if line.startswith("+") or line.startswith("-")
+    )
 
     return {
         "success": True,
@@ -320,8 +335,17 @@ def parse_editor_action(action: str) -> Dict[str, Any]:
             parts = rest.split("---", 1)
             search = parts[0].strip()
             replace = parts[1].strip()
-            return {"operation": "patch", "file_path": file_path, "search": search, "replace": replace}
-        return {"operation": "patch", "file_path": file_path, "error": "Missing --- separator between search and replace"}
+            return {
+                "operation": "patch",
+                "file_path": file_path,
+                "search": search,
+                "replace": replace,
+            }
+        return {
+            "operation": "patch",
+            "file_path": file_path,
+            "error": "Missing --- separator between search and replace",
+        }
 
     return {"operation": "unknown", "error": f"Could not parse editor action: {action[:200]}"}
 

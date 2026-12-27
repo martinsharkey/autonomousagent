@@ -7,7 +7,7 @@ validates response format consistency, and logs mismatches.
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import yaml
 
@@ -18,7 +18,7 @@ TEST_PROMPTS = {
     "simple": "What is 2+2?",
     "json": "Return JSON: {'name': 'test', 'value': 123}",
     "code": "Write a Python function to reverse a string.",
-    "instruction_following": "List three colors."
+    "instruction_following": "List three colors.",
 }
 
 
@@ -33,7 +33,9 @@ def load_providers_config(path: str = "providers.yaml") -> Dict[str, Any]:
         return {}
 
 
-def test_provider(provider_name: str, provider_config: Dict[str, Any], prompt: str) -> Dict[str, Any]:
+def test_provider(
+    provider_name: str, provider_config: Dict[str, Any], prompt: str
+) -> Dict[str, Any]:
     """Test a single provider with a given prompt.
 
     Returns a dict with keys: success, response, latency, error.
@@ -47,20 +49,10 @@ def test_provider(provider_name: str, provider_config: Dict[str, Any], prompt: s
         # Mock response based on provider
         response = f"Mock response from {provider_name}: {prompt[:20]}..."
         latency = time.time() - start
-        return {
-            "success": True,
-            "response": response,
-            "latency": latency,
-            "error": None
-        }
+        return {"success": True, "response": response, "latency": latency, "error": None}
     except Exception as e:
         latency = time.time() - start
-        return {
-            "success": False,
-            "response": None,
-            "latency": latency,
-            "error": str(e)
-        }
+        return {"success": False, "response": None, "latency": latency, "error": str(e)}
 
 
 def validate_response_format(response: str, expected_format: str) -> bool:
@@ -113,13 +105,17 @@ def run_compatibility_test(providers: Optional[Dict[str, Any]] = None) -> Dict[s
                     logger.warning(f"Format mismatch for {provider_name} on test '{test_name}'")
             else:
                 overall_success = False
-                logger.error(f"Provider {provider_name} failed on test '{test_name}': {test_result['error']}")
-            provider_results.append({
-                "test": test_name,
-                "success": test_result["success"],
-                "latency": test_result["latency"],
-                "error": test_result["error"]
-            })
+                logger.error(
+                    f"Provider {provider_name} failed on test '{test_name}': {test_result['error']}"
+                )
+            provider_results.append(
+                {
+                    "test": test_name,
+                    "success": test_result["success"],
+                    "latency": test_result["latency"],
+                    "error": test_result["error"],
+                }
+            )
         results[provider_name] = provider_results
 
     compatibility_score = passed_tests / total_tests if total_tests > 0 else 0.0
@@ -129,7 +125,7 @@ def run_compatibility_test(providers: Optional[Dict[str, Any]] = None) -> Dict[s
         "passed_tests": passed_tests,
         "compatibility_score": compatibility_score,
         "overall_success": overall_success,
-        "results": results
+        "results": results,
     }
     return summary
 

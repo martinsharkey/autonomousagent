@@ -10,6 +10,7 @@ import time
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
+
 class RequestBatcher:
     def __init__(self, cache_ttl: int = 300, max_batch_size: int = 10):
         self.cache: Dict[str, Tuple[float, Any]] = {}

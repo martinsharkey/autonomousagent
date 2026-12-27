@@ -1,4 +1,5 @@
 """Fetch a web page and pull out its readable text."""
+
 from html.parser import HTMLParser
 from typing import Optional
 

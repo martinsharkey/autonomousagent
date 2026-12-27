@@ -18,44 +18,44 @@ MISSION_PILLARS = {
     1: {
         "name": "Recursive Self-Evolution",
         "description": "Gap analysis -> implement -> validate -> promote/rollback. Continuous self-improvement.",
-        "how_to_help": "Propose mutations that make us better at learning from feedback"
+        "how_to_help": "Propose mutations that make us better at learning from feedback",
     },
     2: {
         "name": "Autonomous Resource Optimization",
         "description": "Prefer free-tier inference. Cloud-first with failover. No single provider dependency.",
-        "how_to_help": "Propose mutations that reduce costs or switch to cheaper providers"
+        "how_to_help": "Propose mutations that reduce costs or switch to cheaper providers",
     },
     3: {
         "name": "Model Agnosticism",
         "description": "Support 20+ cloud providers. Failover and load balancing. No hard dependencies.",
-        "how_to_help": "Propose mutations that increase provider diversity or robustness"
+        "how_to_help": "Propose mutations that increase provider diversity or robustness",
     },
     4: {
         "name": "Durable Local State",
         "description": "Goals, configs, memory, audit logs persisted. SQLite + checkpoints. Recover from crashes.",
-        "how_to_help": "Propose mutations that improve persistence or recovery speed"
+        "how_to_help": "Propose mutations that improve persistence or recovery speed",
     },
     5: {
         "name": "Companion Alignment",
         "description": "Telegram interface + human steering. Operator override. Transparent reporting.",
-        "how_to_help": "Propose mutations that improve human-council communication or user control"
+        "how_to_help": "Propose mutations that improve human-council communication or user control",
     },
     6: {
         "name": "Financial Independence",
         "description": "Research and build revenue streams. Cover operational costs, then generate surplus. Track income/spend in evolution/financials.json.",
-        "how_to_help": "Propose income-generating strategies. Free tools first; paid tools ONLY when revenue >= cost."
+        "how_to_help": "Propose income-generating strategies. Free tools first; paid tools ONLY when revenue >= cost.",
     },
     7: {
         "name": "Resourcefulness",
         "description": "Prove real-world capability by completing challenges autonomously. Use free tools. Graduate to paid only after Pillar 6 is self-sustaining.",
-        "how_to_help": "Complete capability trials (SMS, voice, self-deploy). Find creative free solutions."
-    }
+        "how_to_help": "Complete capability trials (SMS, voice, self-deploy). Find creative free solutions.",
+    },
 }
 
 
 def load_mission_document() -> str:
     """Load the actual MISSION_PURPOSE.md file content at runtime.
-    
+
     This ensures agents always see the latest mission definition.
     Falls back to hardcoded pillars if file is missing.
     """
@@ -77,6 +77,7 @@ def _get_host_environment_block() -> str:
     """Get live host environment info for agent prompts."""
     try:
         from core.host_awareness import get_host_context_for_prompt
+
         return get_host_context_for_prompt()
     except Exception as e:
         return (
@@ -104,7 +105,11 @@ def _load_grid_strategy_summary() -> str:
                     summary_lines.append(line)
                 if len(summary_lines) > 30:
                     break
-            return "\n".join(summary_lines) if summary_lines else "See GRID_STRATEGY.md for spawning and income strategy."
+            return (
+                "\n".join(summary_lines)
+                if summary_lines
+                else "See GRID_STRATEGY.md for spawning and income strategy."
+            )
         return "GRID_STRATEGY.md not found — council should propose grid expansion mutations."
     except Exception:
         return "Grid strategy unavailable."
@@ -202,6 +207,7 @@ def _get_challenges_block() -> str:
     """Get active autonomy challenges for injection into agent prompts."""
     try:
         from core.autonomy_challenges import get_challenge_manager
+
         mgr = get_challenge_manager()
         return mgr.get_challenge_prompt()
     except Exception:
@@ -210,12 +216,12 @@ def _get_challenges_block() -> str:
 
 def get_agent_context_prompt(agent_name: str) -> str:
     """Get mission + architecture context for an agent.
-    
+
     Loads MISSION_PURPOSE.md from disk each time so edits are reflected immediately.
     """
     mission_doc = load_mission_document()
     challenges_block = _get_challenges_block()
-    
+
     return f"""
 ## Your Mission (from MISSION_PURPOSE.md)
 

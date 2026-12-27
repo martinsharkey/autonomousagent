@@ -13,12 +13,10 @@ so the council can make informed decisions about resource usage.
 """
 
 import os
-import sys
 import platform
 import shutil
-from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -36,6 +34,7 @@ def get_host_resources() -> Dict[str, Any]:
     # Memory
     try:
         import psutil
+
         vm = psutil.virtual_memory()
         info["ram_total_gb"] = round(vm.total / (1024**3), 1)
         info["ram_available_gb"] = round(vm.available / (1024**3), 1)
@@ -45,10 +44,10 @@ def get_host_resources() -> Dict[str, Any]:
         # psutil not available - use OS-level fallbacks
         try:
             import subprocess
+
             if platform.system() == "Darwin":
                 result = subprocess.run(
-                    ["sysctl", "-n", "hw.memsize"],
-                    capture_output=True, text=True, timeout=5
+                    ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5
                 )
                 if result.returncode == 0:
                     info["ram_total_gb"] = round(int(result.stdout.strip()) / (1024**3), 1)
@@ -65,9 +64,12 @@ def get_host_resources() -> Dict[str, Any]:
     # CPU
     try:
         import psutil
+
         info["cpu_cores"] = psutil.cpu_count()
         info["cpu_percent"] = psutil.cpu_percent(interval=0.5)
-        info["cpu_pressure"] = "HIGH" if info["cpu_percent"] > 70 else "MEDIUM" if info["cpu_percent"] > 40 else "LOW"
+        info["cpu_pressure"] = (
+            "HIGH" if info["cpu_percent"] > 70 else "MEDIUM" if info["cpu_percent"] > 40 else "LOW"
+        )
     except ImportError:
         info["cpu_cores"] = os.cpu_count() or "unknown"
 
@@ -77,7 +79,11 @@ def get_host_resources() -> Dict[str, Any]:
         info["disk_total_gb"] = round(disk.total / (1024**3), 1)
         info["disk_free_gb"] = round(disk.free / (1024**3), 1)
         info["disk_used_percent"] = round((disk.used / disk.total) * 100, 1)
-        info["disk_pressure"] = "HIGH" if info["disk_used_percent"] > 90 else "MEDIUM" if info["disk_used_percent"] > 75 else "LOW"
+        info["disk_pressure"] = (
+            "HIGH"
+            if info["disk_used_percent"] > 90
+            else "MEDIUM" if info["disk_used_percent"] > 75 else "LOW"
+        )
     except Exception:
         info["disk_free_gb"] = "unknown"
 
@@ -152,7 +158,9 @@ def assess_survival_risk(resources: Optional[Dict[str, Any]] = None) -> Dict[str
     if mutation_count > 1000:
         risks.append(f"Mutation files bloated ({mutation_count} files) - archive old mutations")
     if mutation_count > 2000:
-        risks.append("CRITICAL: Mutation directory extremely bloated - purge rejected/failed mutations")
+        risks.append(
+            "CRITICAL: Mutation directory extremely bloated - purge rejected/failed mutations"
+        )
         risk_level = "HIGH" if risk_level == "LOW" else risk_level
 
     # Loop file bloat
@@ -195,38 +203,46 @@ def get_housekeeping_actions() -> list:
     # Old mutation files
     mutation_count = resources.get("mutation_files_count", 0)
     if mutation_count > 500:
-        actions.append({
-            "action": "archive_old_mutations",
-            "description": f"Archive rejected/failed mutations older than 7 days ({mutation_count} total files)",
-            "priority": "high" if mutation_count > 1000 else "medium",
-        })
+        actions.append(
+            {
+                "action": "archive_old_mutations",
+                "description": f"Archive rejected/failed mutations older than 7 days ({mutation_count} total files)",
+                "priority": "high" if mutation_count > 1000 else "medium",
+            }
+        )
 
     # Loop history
     loop_count = resources.get("loop_files_count", 0)
     if loop_count > 100:
-        actions.append({
-            "action": "archive_old_loops",
-            "description": f"Archive loop cycles older than 48 hours ({loop_count} total files)",
-            "priority": "medium",
-        })
+        actions.append(
+            {
+                "action": "archive_old_loops",
+                "description": f"Archive loop cycles older than 48 hours ({loop_count} total files)",
+                "priority": "medium",
+            }
+        )
 
     # Database vacuum
     db_size = resources.get("db_size_mb", 0)
     if db_size > 100:
-        actions.append({
-            "action": "vacuum_database",
-            "description": f"VACUUM council_memory.db ({db_size}MB)",
-            "priority": "low",
-        })
+        actions.append(
+            {
+                "action": "vacuum_database",
+                "description": f"VACUUM council_memory.db ({db_size}MB)",
+                "priority": "low",
+            }
+        )
 
     # Disk space
     disk_free = resources.get("disk_free_gb", 999)
     if isinstance(disk_free, (int, float)) and disk_free < 10:
-        actions.append({
-            "action": "free_disk_space",
-            "description": f"Only {disk_free}GB free - purge unnecessary files",
-            "priority": "critical",
-        })
+        actions.append(
+            {
+                "action": "free_disk_space",
+                "description": f"Only {disk_free}GB free - purge unnecessary files",
+                "priority": "critical",
+            }
+        )
 
     return actions
 
@@ -249,12 +265,16 @@ def get_host_context_for_prompt() -> str:
         # RAM status
         ram_avail = resources.get("ram_available_gb")
         if ram_avail is not None:
-            lines.append(f"RAM available: {ram_avail}GB ({resources.get('ram_pressure', '?')} pressure)")
+            lines.append(
+                f"RAM available: {ram_avail}GB ({resources.get('ram_pressure', '?')} pressure)"
+            )
 
         # Disk status
         disk_free = resources.get("disk_free_gb")
         if disk_free is not None:
-            lines.append(f"Disk free: {disk_free}GB ({resources.get('disk_pressure', '?')} pressure)")
+            lines.append(
+                f"Disk free: {disk_free}GB ({resources.get('disk_pressure', '?')} pressure)"
+            )
 
         # Project footprint
         lines.append(

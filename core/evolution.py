@@ -1,21 +1,21 @@
-import sys
-import json
-import uuid
-import hashlib
 import asyncio
 import fnmatch
+import hashlib
+import json
+import sys
+import uuid
 from datetime import datetime, timezone
-from typing import Dict, Any, List, Optional
-from pathlib import Path
 from enum import Enum
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
-from governance.audit_log import log_event
-from governance.zero_trust import sign_payload, verify_payload
-from governance.consensus import ConsensusEngine
-from core.communication import send_message, get_message_bus
-from core.quota_monitor import quota_monitor
-from core.mutation_deduplicator import get_deduplicator
+from core.communication import send_message
 from core.mission_governor import get_mission_pillar
+from core.mutation_deduplicator import get_deduplicator
+from core.quota_monitor import quota_monitor
+from governance.audit_log import log_event
+from governance.consensus import ConsensusEngine
+from governance.zero_trust import sign_payload, verify_payload
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,6 +44,7 @@ FILE_MUTATION_DENYLIST = [
     "governance/zero_trust.py",
 ]
 
+
 class MutationStatus(Enum):
     PROPOSED = "proposed"
     PENDING_APPROVAL = "pending_approval"
@@ -54,6 +55,7 @@ class MutationStatus(Enum):
     PROMOTED = "promoted"
     ROLLED_BACK = "rolled_back"
 
+
 class MutationType(Enum):
     BEHAVIOR_CHANGE = "behavior_change"
     PROMPT_OPTIMIZATION = "prompt_optimization"
@@ -61,12 +63,13 @@ class MutationType(Enum):
     PARAMETER_ADJUSTMENT = "parameter_adjustment"
     STRATEGY_EVOLUTION = "strategy_evolution"
 
+
 MISSION_PILLARS = {
     1: "Recursive Self-Evolution",
     2: "Autonomous Resource Optimization",
     3: "Model Agnosticism",
     4: "Durable Local State",
-    5: "Companion Alignment"
+    5: "Companion Alignment",
 }
 
 
@@ -74,6 +77,7 @@ def _get_pillar_display(pillar: Optional[int]) -> str:
     if not pillar:
         return "Unmapped"
     return MISSION_PILLARS.get(pillar, f"Pillar {pillar}")
+
 
 class Mutation:
     def __init__(
@@ -84,7 +88,7 @@ class Mutation:
         rationale: str,
         proposed_changes: Dict[str, Any],
         expected_improvement: float,
-        risk_level: str = "medium"
+        risk_level: str = "medium",
     ):
         self.mutation_id = str(uuid.uuid4())
         self.agent_name = agent_name
@@ -117,7 +121,7 @@ class Mutation:
         self.rollout_started_at = None
         self.rollout_completed_at = None
         self.votes = {}
-    
+
     def to_dict(self) -> Dict:
         return {
             "mutation_id": self.mutation_id,
@@ -152,7 +156,7 @@ class Mutation:
             "rollout_completed_at": self.rollout_completed_at,
             "votes": self.votes,
         }
-    
+
     def _signing_payload(self) -> Dict:
         return {
             "mutation_id": self.mutation_id,
@@ -184,7 +188,7 @@ class Mutation:
             "rollout_started_at": self.rollout_started_at,
             "rollout_completed_at": self.rollout_completed_at,
         }
-    
+
     def sign(self):
         payload = self._signing_payload()
         self.signature = sign_payload(payload)
@@ -202,7 +206,7 @@ class Mutation:
             return False
         payload = self._signing_payload()
         return verify_payload(payload, self.signature)
-    
+
     def calculate_hash(self) -> str:
         payload = json.dumps(self.to_dict(), sort_keys=True)
         return hashlib.sha256(payload.encode()).hexdigest()
@@ -221,7 +225,7 @@ class EvolutionEngine:
         self.mutation_history: List[Dict] = []
 
         self._load_existing_mutations()
-    
+
     def _load_existing_mutations(self):
         for mutation_file in self.mutations_dir.glob("mutation_*.json"):
             try:
@@ -234,7 +238,7 @@ class EvolutionEngine:
                         rationale=data["rationale"],
                         proposed_changes=data["proposed_changes"],
                         expected_improvement=data["expected_improvement"],
-                        risk_level=data.get("risk_level", "medium")
+                        risk_level=data.get("risk_level", "medium"),
                     )
                     mutation.mutation_id = data["mutation_id"]
                     mutation.status = MutationStatus(data["status"])
@@ -257,11 +261,11 @@ class EvolutionEngine:
                     mutation.rollout_baseline_score = data.get("rollout_baseline_score")
                     mutation.rollout_started_at = data.get("rollout_started_at")
                     mutation.rollout_completed_at = data.get("rollout_completed_at")
-                    
+
                     self.mutations[mutation.mutation_id] = mutation
             except Exception as e:
                 print(f"[EVOLUTION] Error loading mutation {mutation_file}: {e}")
-    
+
     def propose_mutation(
         self,
         agent_name: str,
@@ -270,12 +274,33 @@ class EvolutionEngine:
         rationale: str,
         proposed_changes: Dict[str, Any],
         expected_improvement: float,
-        risk_level: str = "medium"
+        risk_level: str = "medium",
     ) -> Mutation:
         VALID_PARAMS = {
-            "autobot": ["max_retries", "system_prompt", "strategy", "learning_rate", "response_style", "evaluation_criteria", "context_window"],
-            "alpha_evaluator": ["system_prompt", "strategy", "evaluation_criteria", "scoring_weights", "threshold"],
-            "beta_worker": ["max_retries", "system_prompt", "strategy", "learning_rate", "execution_mode", "task_priority"],
+            "autobot": [
+                "max_retries",
+                "system_prompt",
+                "strategy",
+                "learning_rate",
+                "response_style",
+                "evaluation_criteria",
+                "context_window",
+            ],
+            "alpha_evaluator": [
+                "system_prompt",
+                "strategy",
+                "evaluation_criteria",
+                "scoring_weights",
+                "threshold",
+            ],
+            "beta_worker": [
+                "max_retries",
+                "system_prompt",
+                "strategy",
+                "learning_rate",
+                "execution_mode",
+                "task_priority",
+            ],
         }
 
         valid_keys = VALID_PARAMS.get(agent_name, [])
@@ -288,11 +313,11 @@ class EvolutionEngine:
                     f"Unknown parameter '{key}' for {agent_name}. "
                     f"Valid parameters: {valid_keys}"
                 )
-            
+
             if key == "temperature":
                 raise ValueError(
-                    f"Temperature is now dynamic and cannot be set via mutation. "
-                    f"Use context-aware temperature selection instead."
+                    "Temperature is now dynamic and cannot be set via mutation. "
+                    "Use context-aware temperature selection instead."
                 )
 
         # Block ANY mutation type that has no file_changes and only contains abstract params.
@@ -303,7 +328,11 @@ class EvolutionEngine:
         )
         if not has_file_changes:
             # Check if all keys are just abstract parameters (no actionable code changes)
-            non_param_keys = {k for k in proposed_changes.keys() if k not in valid_keys and k not in {"commit_message"}}
+            non_param_keys = {
+                k
+                for k in proposed_changes.keys()
+                if k not in valid_keys and k not in {"commit_message"}
+            }
             if not non_param_keys:
                 # This is a param-only mutation with no file_changes — cannot be implemented
                 mutation = Mutation(
@@ -318,7 +347,9 @@ class EvolutionEngine:
                 mutation.system_reject("Abstract-only mutation blocked: no file_changes provided.")
                 self._save_mutation(mutation)
                 try:
-                    get_deduplicator().defer_mutation(mutation.to_dict(), "Abstract-only mutation blocked")
+                    get_deduplicator().defer_mutation(
+                        mutation.to_dict(), "Abstract-only mutation blocked"
+                    )
                 except Exception:
                     pass
                 log_event(
@@ -329,12 +360,16 @@ class EvolutionEngine:
                         "mutation_id": mutation.mutation_id,
                         "reason": "Abstract-only mutation blocked (no file_changes)",
                         "mutation_type": str(mutation_type),
-                    }
+                    },
                 )
-                print(f"[EVOLUTION] BLOCKED abstract-only mutation from {agent_name} (type={mutation_type.value}): {description}")
+                print(
+                    f"[EVOLUTION] BLOCKED abstract-only mutation from {agent_name} (type={mutation_type.value}): {description}"
+                )
                 return mutation
 
-        file_changes_data = proposed_changes.get("file_changes") if isinstance(proposed_changes, dict) else None
+        file_changes_data = (
+            proposed_changes.get("file_changes") if isinstance(proposed_changes, dict) else None
+        )
         if file_changes_data:
             if not isinstance(file_changes_data, list):
                 raise ValueError("file_changes must be a list")
@@ -372,7 +407,7 @@ class EvolutionEngine:
                 {
                     "mutation_id": mutation.mutation_id,
                     "reason": "Duplicate proposal (deduplicator)",
-                }
+                },
             )
             print(f"[EVOLUTION] DEDUPLICATED mutation from {agent_name}: {description[:60]}")
             return mutation
@@ -384,12 +419,14 @@ class EvolutionEngine:
             rationale=rationale,
             proposed_changes=proposed_changes,
             expected_improvement=expected_improvement,
-            risk_level=risk_level
+            risk_level=risk_level,
         )
-        
+
         pillar = self._classify_mutation_pillar(agent_name, proposed_changes, description)
         if pillar is None:
-            mutation.system_reject("No mission alignment: mutation does not serve any core mission pillar")
+            mutation.system_reject(
+                "No mission alignment: mutation does not serve any core mission pillar"
+            )
             self._save_mutation(mutation)
             try:
                 get_deduplicator().defer_mutation(mutation, "No mission alignment")
@@ -399,22 +436,19 @@ class EvolutionEngine:
                 "mutation_rejected",
                 agent_name,
                 "evolution",
-                {
-                    "mutation_id": mutation.mutation_id,
-                    "reason": "No mission alignment"
-                }
+                {"mutation_id": mutation.mutation_id, "reason": "No mission alignment"},
             )
             print(f"[EVOLUTION] REJECTED: {mutation.mutation_id} - No mission alignment")
             return mutation
-        
+
         mutation.mission_pillar = pillar
         mutation.mission_description = MISSION_PILLARS.get(pillar)
-        
+
         mutation_dict = mutation.to_dict()
         quality_score = self.score_mutation(mutation_dict)
         mutation.quality_score = quality_score
         mutation.quality_breakdown = mutation_dict.get("quality_breakdown", {})
-        
+
         if quality_score < 40:
             mutation.system_reject(f"Low quality score: {quality_score}")
             self._save_mutation(mutation)
@@ -429,17 +463,19 @@ class EvolutionEngine:
                 {
                     "mutation_id": mutation.mutation_id,
                     "reason": f"Low quality score: {quality_score}",
-                    "quality_score": quality_score
-                }
+                    "quality_score": quality_score,
+                },
             )
             print(f"[EVOLUTION] REJECTED: {mutation.mutation_id} - Low score: {quality_score}")
             return mutation
-        
+
         resource_impact = self._estimate_resource_impact(proposed_changes)
         mutation.resource_impact = resource_impact
-        
+
         primary_provider = "openrouter"
-        if not quota_monitor.can_afford_mutation(primary_provider, resource_impact.get("api_calls_estimate", 0)):
+        if not quota_monitor.can_afford_mutation(
+            primary_provider, resource_impact.get("api_calls_estimate", 0)
+        ):
             mutation.system_reject(f"Quota exceeded: would exceed safe usage on {primary_provider}")
             self._save_mutation(mutation)
             try:
@@ -452,23 +488,27 @@ class EvolutionEngine:
                 "evolution",
                 {
                     "mutation_id": mutation.mutation_id,
-                    "reason": f"Quota exceeded on {primary_provider}"
-                }
+                    "reason": f"Quota exceeded on {primary_provider}",
+                },
             )
-            print(f"[EVOLUTION] REJECTED: {mutation.mutation_id} - Quota exceeded on {primary_provider}")
+            print(
+                f"[EVOLUTION] REJECTED: {mutation.mutation_id} - Quota exceeded on {primary_provider}"
+            )
             return mutation
-        
+
         mutation.sign()
-        
+
         self.mutations[mutation.mutation_id] = mutation
         self._save_mutation(mutation)
-        get_deduplicator().record_proposed({
-            "agent_name": agent_name,
-            "mutation_type": mutation_type.value,
-            "description": description,
-            "proposed_changes": proposed_changes,
-        })
-        
+        get_deduplicator().record_proposed(
+            {
+                "agent_name": agent_name,
+                "mutation_type": mutation_type.value,
+                "description": description,
+                "proposed_changes": proposed_changes,
+            }
+        )
+
         log_event(
             "mutation_proposed",
             agent_name,
@@ -479,44 +519,41 @@ class EvolutionEngine:
                 "description": description[:100],
                 "risk_level": risk_level,
                 "mission_pillar": pillar,
-                "quality_score": quality_score
-            }
+                "quality_score": quality_score,
+            },
         )
-        
+
         send_message(
             sender=agent_name,
             receiver="human",
             message_type="mutation_proposal",
             content=mutation.to_dict(),
-            metadata={"source": "evolution_engine"}
+            metadata={"source": "evolution_engine"},
         )
-        
+
         print(f"[EVOLUTION] Mutation proposed by {agent_name}: {mutation.mutation_id}")
         print(f"[EVOLUTION]   Pillar: {MISSION_PILLARS.get(pillar)} | Score: {quality_score}")
 
         proposal_id = f"mutation_{mutation.mutation_id[:12]}"
-        self.consensus.create_proposal(
-            proposal_id,
-            agent_name,
-            description,
-            proposed_changes
-        )
+        self.consensus.create_proposal(proposal_id, agent_name, description, proposed_changes)
 
         low_risk_auto_approve = risk_level == "low" and (quality_score or 0) >= 80
         if low_risk_auto_approve:
-            other_agents = [a for a in ["autobot", "alpha_evaluator", "beta_worker"] if a != agent_name]
+            other_agents = [
+                a for a in ["autobot", "alpha_evaluator", "beta_worker"] if a != agent_name
+            ]
             for other_agent in other_agents:
                 self.consensus.cast_vote(
                     proposal_id,
                     other_agent,
                     "approve",
-                    f"Low-risk auto-approval: quality score {quality_score}"
+                    f"Low-risk auto-approval: quality score {quality_score}",
                 )
             self.consensus.cast_vote(
                 proposal_id,
                 agent_name,
                 "approve",
-                f"Self-approval: low-risk mutation with quality score {quality_score}"
+                f"Self-approval: low-risk mutation with quality score {quality_score}",
             )
             consensus_result = self.consensus.check_consensus(proposal_id)
             if consensus_result == "approved":
@@ -532,8 +569,8 @@ class EvolutionEngine:
                     {
                         "mutation_id": mutation.mutation_id,
                         "proposal_id": proposal_id,
-                        "type": mutation_type.value
-                    }
+                        "type": mutation_type.value,
+                    },
                 )
 
                 send_message(
@@ -541,7 +578,7 @@ class EvolutionEngine:
                     receiver=agent_name,
                     message_type="mutation_approved",
                     content={"mutation_id": mutation.mutation_id, "approved_by": "consensus"},
-                    metadata={"source": "consensus_engine"}
+                    metadata={"source": "consensus_engine"},
                 )
 
                 print(f"[EVOLUTION] Mutation auto-approved by consensus: {mutation.mutation_id}")
@@ -549,9 +586,13 @@ class EvolutionEngine:
                 result = self.implement_mutation(mutation.mutation_id)
 
                 if result.get("success"):
-                    print(f"[EVOLUTION] Mutation {mutation.mutation_id} auto-implemented by consensus")
+                    print(
+                        f"[EVOLUTION] Mutation {mutation.mutation_id} auto-implemented by consensus"
+                    )
                 else:
-                    print(f"[EVOLUTION] Mutation {mutation.mutation_id} approved but implementation failed: {result.get('error')}")
+                    print(
+                        f"[EVOLUTION] Mutation {mutation.mutation_id} approved but implementation failed: {result.get('error')}"
+                    )
             else:
                 mutation.status = MutationStatus.PENDING_APPROVAL
                 mutation.pending_approval_timestamp = datetime.utcnow().isoformat()
@@ -559,9 +600,11 @@ class EvolutionEngine:
                 print(f"[EVOLUTION] Mutation pending consensus (low-risk): {mutation.mutation_id}")
             try:
                 running_loop = asyncio.get_running_loop()
-                running_loop.create_task(self._send_mutation_telegram(
-                    mutation.mutation_id, "PENDING", agent_name, "EVOLUTION", mutation.to_dict()
-                ))
+                running_loop.create_task(
+                    self._send_mutation_telegram(
+                        mutation.mutation_id, "PENDING", agent_name, "EVOLUTION", mutation.to_dict()
+                    )
+                )
             except RuntimeError:
                 pass
         else:
@@ -576,52 +619,58 @@ class EvolutionEngine:
                 {
                     "mutation_id": mutation.mutation_id,
                     "proposal_id": proposal_id,
-                    "consensus_result": "pending_real_votes"
-                }
+                    "consensus_result": "pending_real_votes",
+                },
             )
 
             print(f"[EVOLUTION] Mutation pending real council votes: {mutation.mutation_id}")
 
             try:
                 running_loop = asyncio.get_running_loop()
-                running_loop.create_task(self._send_mutation_telegram(
-                    mutation.mutation_id, "PENDING", agent_name, "EVOLUTION", mutation.to_dict()
-                ))
+                running_loop.create_task(
+                    self._send_mutation_telegram(
+                        mutation.mutation_id, "PENDING", agent_name, "EVOLUTION", mutation.to_dict()
+                    )
+                )
             except RuntimeError:
                 pass
 
         return mutation
-    
+
     def request_approval(self, mutation_id: str) -> bool:
         if mutation_id not in self.mutations:
             return False
-        
+
         mutation = self.mutations[mutation_id]
-        
+
         if mutation.status != MutationStatus.PROPOSED:
             return False
-        
+
         mutation.status = MutationStatus.PENDING_APPROVAL
         self._save_mutation(mutation)
-        
+
         log_event(
             "mutation_approval_requested",
             mutation.agent_name,
             "evolution",
-            {"mutation_id": mutation_id}
+            {"mutation_id": mutation_id},
         )
-        
+
         return True
-    
+
     def approve_mutation(self, mutation_id: str, approved_by: str = "human") -> bool:
         if mutation_id not in self.mutations:
             return False
-        
+
         mutation = self.mutations[mutation_id]
-        
-        if mutation.status not in [MutationStatus.PROPOSED, MutationStatus.PENDING_APPROVAL, MutationStatus.APPROVED]:
+
+        if mutation.status not in [
+            MutationStatus.PROPOSED,
+            MutationStatus.PENDING_APPROVAL,
+            MutationStatus.APPROVED,
+        ]:
             return False
-        
+
         mutation.status = MutationStatus.APPROVED
         mutation.approval_timestamp = datetime.utcnow().isoformat()
         mutation.approved_by = approved_by
@@ -631,17 +680,14 @@ class EvolutionEngine:
             "mutation_approved",
             approved_by,
             "evolution",
-            {
-                "mutation_id": mutation_id,
-                "agent": mutation.agent_name
-            }
+            {"mutation_id": mutation_id, "agent": mutation.agent_name},
         )
 
         send_message(
             sender="human",
             receiver=mutation.agent_name,
             message_type="mutation_approved",
-            content={"mutation_id": mutation_id, "approved_by": approved_by}
+            content={"mutation_id": mutation_id, "approved_by": approved_by},
         )
 
         print(f"[EVOLUTION] Mutation approved: {mutation_id}")
@@ -651,57 +697,51 @@ class EvolutionEngine:
         if result.get("success"):
             print(f"[EVOLUTION] Mutation {mutation_id} implemented successfully")
         else:
-            print(f"[EVOLUTION] Mutation {mutation_id} approved but implementation failed: {result.get('error')}")
+            print(
+                f"[EVOLUTION] Mutation {mutation_id} approved but implementation failed: {result.get('error')}"
+            )
 
         return True
 
         return True
-    
+
     def reject_mutation(self, mutation_id: str, reason: str, rejected_by: str = "human") -> bool:
         if mutation_id not in self.mutations:
             return False
-        
+
         mutation = self.mutations[mutation_id]
-        
+
         if mutation.status not in [MutationStatus.PROPOSED, MutationStatus.PENDING_APPROVAL]:
             return False
-        
+
         mutation.status = MutationStatus.REJECTED
         mutation.rejection_reason = reason
         self._save_mutation(mutation)
-        
+
         # Defer so it won't be re-proposed for 30 days
         try:
             get_deduplicator().defer_mutation(mutation, f"Rejected by {rejected_by}: {reason}")
         except Exception:
             pass
-        
+
         log_event(
             "mutation_rejected",
             rejected_by,
             "evolution",
-            {
-                "mutation_id": mutation_id,
-                "agent": mutation.agent_name,
-                "reason": reason
-            }
+            {"mutation_id": mutation_id, "agent": mutation.agent_name, "reason": reason},
         )
-        
+
         send_message(
             sender="human",
             receiver=mutation.agent_name,
             message_type="mutation_rejected",
-            content={
-                "mutation_id": mutation_id,
-                "reason": reason,
-                "rejected_by": rejected_by
-            }
+            content={"mutation_id": mutation_id, "reason": reason, "rejected_by": rejected_by},
         )
-        
+
         print(f"[EVOLUTION] Mutation rejected: {mutation_id}")
-        
+
         return True
-    
+
     def implement_mutation(self, mutation_id: str) -> Dict[str, Any]:
         if mutation_id not in self.mutations:
             return {"success": False, "error": "Mutation not found"}
@@ -712,6 +752,7 @@ class EvolutionEngine:
             return {"success": False, "error": "Mutation not approved"}
 
         from core.git_guard import changes_paused
+
         if changes_paused():
             return {"success": False, "error": "Changes are paused by the operator"}
 
@@ -723,19 +764,27 @@ class EvolutionEngine:
                 mutation.implementation_result = result
                 self._save_mutation(mutation)
                 try:
-                    get_deduplicator().defer_mutation(mutation, f"Implementation failed: {result.get('error', 'unknown')}")
+                    get_deduplicator().defer_mutation(
+                        mutation, f"Implementation failed: {result.get('error', 'unknown')}"
+                    )
                 except Exception:
                     pass
-                return {"success": False, "error": result.get("error", "Mutation application failed")}
+                return {
+                    "success": False,
+                    "error": result.get("error", "Mutation application failed"),
+                }
 
             # Saga pre-flight: syntax, imports, dependency checks before heavy tests
             try:
                 from core.saga_test import run_saga_for_mutation
+
                 saga_result = run_saga_for_mutation(mutation.to_dict())
                 if not saga_result.get("passed"):
                     failed_step = saga_result.get("failed_step", "unknown")
                     saga_error = saga_result.get("error", "Saga pre-flight failed")
-                    print(f"[EVOLUTION] Saga pre-flight FAILED at step '{failed_step}': {saga_error}")
+                    print(
+                        f"[EVOLUTION] Saga pre-flight FAILED at step '{failed_step}': {saga_error}"
+                    )
                     # Rollback and fail
                     rollback = self._rollback_mutation(mutation)
                     mutation.status = MutationStatus.FAILED
@@ -748,10 +797,15 @@ class EvolutionEngine:
                     }
                     self._save_mutation(mutation)
                     try:
-                        get_deduplicator().defer_mutation(mutation, f"Saga failed at {failed_step}: {saga_error[:80]}")
+                        get_deduplicator().defer_mutation(
+                            mutation, f"Saga failed at {failed_step}: {saga_error[:80]}"
+                        )
                     except Exception:
                         pass
-                    return {"success": False, "error": f"Saga pre-flight failed at {failed_step}: {saga_error}"}
+                    return {
+                        "success": False,
+                        "error": f"Saga pre-flight failed at {failed_step}: {saga_error}",
+                    }
             except ImportError:
                 pass  # saga_test not available, skip pre-flight
             except Exception as saga_exc:
@@ -781,7 +835,10 @@ class EvolutionEngine:
                     "rollback": rollback,
                 }
                 try:
-                    get_deduplicator().defer_mutation(mutation, f"Rolled back: {verification.get('reason', 'verification failed')}")
+                    get_deduplicator().defer_mutation(
+                        mutation,
+                        f"Rolled back: {verification.get('reason', 'verification failed')}",
+                    )
                 except Exception:
                     pass
 
@@ -821,11 +878,17 @@ class EvolutionEngine:
                 },
             )
 
-            print(f"[EVOLUTION] Mutation {mutation.status.value}: {mutation_id} (Pillar {mutation.mission_pillar}: {pillar_name})")
+            print(
+                f"[EVOLUTION] Mutation {mutation.status.value}: {mutation_id} (Pillar {mutation.mission_pillar}: {pillar_name})"
+            )
 
             return {
                 "success": mutation.status == MutationStatus.PROMOTED,
-                "error": None if mutation.status == MutationStatus.PROMOTED else verification.get("reason"),
+                "error": (
+                    None
+                    if mutation.status == MutationStatus.PROMOTED
+                    else verification.get("reason")
+                ),
                 "result": result,
                 "verification": verification,
             }
@@ -836,7 +899,9 @@ class EvolutionEngine:
             mutation.implementation_result = {"error": str(e)}
             self._save_mutation(mutation)
             try:
-                get_deduplicator().defer_mutation(mutation, f"Exception during implementation: {str(e)[:100]}")
+                get_deduplicator().defer_mutation(
+                    mutation, f"Exception during implementation: {str(e)[:100]}"
+                )
             except Exception:
                 pass
 
@@ -858,13 +923,19 @@ class EvolutionEngine:
         try:
             result = subprocess.run(
                 [
-                    sys.executable, "-m", "pytest",
+                    sys.executable,
+                    "-m",
+                    "pytest",
                     "tests/test_mutation_end_to_end.py",
                     "tests/test_integration.py",
                     "tests/test_council_unanimous_voting.py",
                     "tests/test_control_plane_e2e.py",
-                    "-m", "not live",
-                    "-v", "--tb=short", "-q", "--timeout=60",
+                    "-m",
+                    "not live",
+                    "-v",
+                    "--tb=short",
+                    "-q",
+                    "--timeout=60",
                 ],
                 capture_output=True,
                 text=True,
@@ -957,19 +1028,24 @@ class EvolutionEngine:
         try:
             branch = f"mutation/{mutation.mutation_id[:12]}"
             repo_path = PROJECT_ROOT
-            from core.git_guard import git_writes_allowed, main_pushes_allowed
             from core import git_guard
+            from core.git_guard import git_writes_allowed, main_pushes_allowed
+
             has_branch = (repo_path / ".git").exists() and subprocess.run(
                 ["git", "show-ref", "--verify", f"refs/heads/{branch}"],
-                cwd=repo_path, capture_output=True,
+                cwd=repo_path,
+                capture_output=True,
             ).returncode == 0
             if git_writes_allowed() and has_branch and not main_pushes_allowed():
                 # The change passed the gate. Publish it for review; the operator merges it.
-                push = subprocess.run(["git", "push", "origin", branch], cwd=repo_path, capture_output=True, text=True)
+                push = subprocess.run(
+                    ["git", "push", "origin", branch], cwd=repo_path, capture_output=True, text=True
+                )
                 pr = {"opened": False, "error": (push.stderr or "push failed").strip()[:500]}
                 if push.returncode == 0:
                     pr = git_guard.open_pull_request(
-                        repo_path, branch,
+                        repo_path,
+                        branch,
                         f"Council mutation {mutation.mutation_id[:12]}: {mutation.description[:60]}",
                         f"{mutation.rationale}\n\nRisk: {mutation.risk_level}. Tests passed before this was opened.",
                     )
@@ -1006,30 +1082,34 @@ class EvolutionEngine:
                 )
             # Blue/green deployment: validate and apply changes
             changed_files = []
-            if hasattr(mutation, 'target_file') and mutation.target_file:
+            if hasattr(mutation, "target_file") and mutation.target_file:
                 changed_files = [mutation.target_file]
-            elif hasattr(mutation, 'files_changed') and mutation.files_changed:
+            elif hasattr(mutation, "files_changed") and mutation.files_changed:
                 changed_files = mutation.files_changed
-            
+
             # Trigger blue/green update (validates before switching)
             try:
                 from core.auto_update import post_promote_update
+
                 loop = asyncio.get_running_loop()
                 loop.create_task(post_promote_update(mutation.mutation_id, changed_files))
             except RuntimeError:
                 # No running event loop - use hot-reload directly
                 from core.hot_reload import reload_changed_modules, verify_reload_health
+
                 reload_result = reload_changed_modules(changed_files)
-                if not reload_result['success']:
+                if not reload_result["success"]:
                     healthy, health_err = verify_reload_health()
                     if not healthy:
-                        print(f'[EVOLUTION] Hot-reload failed and health check failed: {health_err}')
+                        print(
+                            f"[EVOLUTION] Hot-reload failed and health check failed: {health_err}"
+                        )
                         return {
                             "promoted": False,
                             "error": f"Hot-reload failed: {health_err}",
                             "reload_result": reload_result,
                         }
-            
+
             return {
                 "promoted": True,
                 "branch_merged": branch,
@@ -1050,6 +1130,7 @@ class EvolutionEngine:
             branch = f"mutation/{mutation.mutation_id[:12]}"
             repo_path = PROJECT_ROOT
             from core.git_guard import git_writes_allowed
+
             if git_writes_allowed() and (repo_path / ".git").exists():
                 subprocess.run(
                     ["git", "checkout", "main"],
@@ -1077,25 +1158,31 @@ class EvolutionEngine:
                 "error": str(e),
                 "timestamp": datetime.utcnow().isoformat(),
             }
-    
+
     def _apply_mutation(self, mutation: Mutation) -> Dict[str, Any]:
-        result = {
+        {
             "mutation_id": mutation.mutation_id,
             "agent": mutation.agent_name,
             "type": mutation.mutation_type.value,
             "changes_applied": [],
-            "timestamp": datetime.utcnow().isoformat()
+            "timestamp": datetime.utcnow().isoformat(),
         }
-        
+
         proposed_changes = mutation.proposed_changes or {}
-        file_changes_data = proposed_changes.get("file_changes") if isinstance(proposed_changes, dict) else None
-        
+        file_changes_data = (
+            proposed_changes.get("file_changes") if isinstance(proposed_changes, dict) else None
+        )
+
         if file_changes_data:
-            return self._apply_file_mutation(mutation, file_changes_data, proposed_changes.get("commit_message"))
-        
+            return self._apply_file_mutation(
+                mutation, file_changes_data, proposed_changes.get("commit_message")
+            )
+
         return self._apply_config_mutation(mutation)
-    
-    def _apply_file_mutation(self, mutation: Mutation, file_changes_data: Any, commit_message: Optional[str]) -> Dict[str, Any]:
+
+    def _apply_file_mutation(
+        self, mutation: Mutation, file_changes_data: Any, commit_message: Optional[str]
+    ) -> Dict[str, Any]:
         result = {
             "mutation_id": mutation.mutation_id,
             "agent": mutation.agent_name,
@@ -1105,13 +1192,14 @@ class EvolutionEngine:
             "timestamp": datetime.utcnow().isoformat(),
             "success": False,
         }
-        
+
         proposed_changes = mutation.proposed_changes or {}
         if not isinstance(proposed_changes, dict):
             proposed_changes = {}
-        
+
         try:
             from core.mutation_safety_gate import check_mutation_safety
+
             is_safe, reason = check_mutation_safety(proposed_changes)
             if not is_safe:
                 result["safety_blocked"] = True
@@ -1130,26 +1218,37 @@ class EvolutionEngine:
                 return result
         except Exception as exc:
             result["safety_error"] = str(exc)
-        
+
         try:
             import subprocess
+
             from core.git_guard import git_writes_allowed
+
             if not git_writes_allowed():
                 raise RuntimeError("Code mutations need COUNCIL_ALLOW_GIT_WRITES=1")
             repo_path = PROJECT_ROOT
             if not (repo_path / ".git").exists():
                 raise RuntimeError(f"Not a git repository: {repo_path}")
-            
+
             branch = f"mutation/{mutation.mutation_id[:12]}"
             branch_check = subprocess.run(
                 ["git", "show-ref", "--verify", f"refs/heads/{branch}"],
-                cwd=repo_path, capture_output=True, text=True
+                cwd=repo_path,
+                capture_output=True,
+                text=True,
             )
             if branch_check.returncode == 0:
-                subprocess.run(["git", "checkout", branch], cwd=repo_path, check=True, capture_output=True)
+                subprocess.run(
+                    ["git", "checkout", branch], cwd=repo_path, check=True, capture_output=True
+                )
             else:
-                subprocess.run(["git", "checkout", "-b", branch], cwd=repo_path, check=True, capture_output=True)
-            
+                subprocess.run(
+                    ["git", "checkout", "-b", branch],
+                    cwd=repo_path,
+                    check=True,
+                    capture_output=True,
+                )
+
             if isinstance(file_changes_data, list):
                 for item in file_changes_data:
                     if isinstance(item, dict):
@@ -1169,44 +1268,83 @@ class EvolutionEngine:
                             if path.endswith(".py") and content:
                                 try:
                                     import ast as _ast
+
                                     _ast.parse(content)
                                 except SyntaxError as syn_err:
                                     result["syntax_errors"] = result.get("syntax_errors", [])
-                                    result["syntax_errors"].append({
-                                        "path": path,
-                                        "error": f"Line {syn_err.lineno}: {syn_err.msg}",
-                                    })
+                                    result["syntax_errors"].append(
+                                        {
+                                            "path": path,
+                                            "error": f"Line {syn_err.lineno}: {syn_err.msg}",
+                                        }
+                                    )
                                     continue  # Skip writing broken Python
                             target.write_text(content or "", encoding="utf-8")
                             result["changes_applied"].append({"path": path, "kind": kind})
-            
+
             changed_paths = [c["path"] for c in result["changes_applied"]]
             if not changed_paths:
                 raise RuntimeError("No file changes could be applied")
-            subprocess.run(["git", "add", "-A", "--"] + changed_paths, cwd=repo_path, check=True, capture_output=True)
+            subprocess.run(
+                ["git", "add", "-A", "--"] + changed_paths,
+                cwd=repo_path,
+                check=True,
+                capture_output=True,
+            )
             from core.council_git_identity import council_commit_args
+
             message = commit_message or f"Auto-apply mutation {mutation.mutation_id[:12]}"
-            subprocess.run(["git", "commit"] + council_commit_args(message), cwd=repo_path, check=True, capture_output=True, text=True)
+            subprocess.run(
+                ["git", "commit"] + council_commit_args(message),
+                cwd=repo_path,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             commit_hash = subprocess.run(
                 ["git", "rev-parse", "HEAD"],
-                cwd=repo_path, check=True, capture_output=True, text=True
+                cwd=repo_path,
+                check=True,
+                capture_output=True,
+                text=True,
             ).stdout.strip()[:12]
             result["commit_hash"] = commit_hash
             from core.git_guard import main_pushes_allowed
+
             direct = main_pushes_allowed()
             result["promotion"] = "committed"
             result["merged_to_main"] = False
             result["push"] = ""
             merge = None
             if direct:
-                result["push"] = subprocess.run(["git", "push", "origin", branch], cwd=repo_path, check=True, capture_output=True, text=True).stdout
-                subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
-                merge = subprocess.run(["git", "merge", branch, "--no-edit"], cwd=repo_path, check=False, capture_output=True, text=True)
+                result["push"] = subprocess.run(
+                    ["git", "push", "origin", branch],
+                    cwd=repo_path,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout
+                subprocess.run(
+                    ["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True
+                )
+                merge = subprocess.run(
+                    ["git", "merge", branch, "--no-edit"],
+                    cwd=repo_path,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
             # Otherwise stay on the branch: the test gate runs here and promotion opens a pull request.
             if merge is None:
                 pass
             elif merge.returncode == 0:
-                subprocess.run(["git", "push", "origin", "main"], cwd=repo_path, check=True, capture_output=True, text=True)
+                subprocess.run(
+                    ["git", "push", "origin", "main"],
+                    cwd=repo_path,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
                 result["promotion"] = "committed"
                 result["merged_to_main"] = True
             else:
@@ -1214,12 +1352,18 @@ class EvolutionEngine:
                 result["merged_to_main"] = False
                 result["merge_error"] = merge.stderr or merge.stdout
                 try:
-                    subprocess.run(["git", "merge", "--abort"], cwd=repo_path, check=False, capture_output=True, text=True)
+                    subprocess.run(
+                        ["git", "merge", "--abort"],
+                        cwd=repo_path,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
                 except Exception:
                     pass
-            
+
             result["branch"] = branch
-            
+
             log_event(
                 "code_mutation_committed",
                 mutation.agent_name,
@@ -1227,14 +1371,16 @@ class EvolutionEngine:
                 {
                     "mutation_id": mutation.mutation_id,
                     "branch": branch,
-                    "changes": len(result["changes_applied"])
-                }
+                    "changes": len(result["changes_applied"]),
+                },
             )
-            
+
             if direct:
-            
-                subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
-            
+
+                subprocess.run(
+                    ["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True
+                )
+
         except Exception as e:
             result["error"] = str(e)
             result["status"] = "failed"
@@ -1242,8 +1388,15 @@ class EvolutionEngine:
             try:
                 if not git_writes_allowed():
                     raise RuntimeError("git writes disabled")
-                subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=repo_path, check=True, capture_output=True)
-                subprocess.run(["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True)
+                subprocess.run(
+                    ["git", "reset", "--hard", "HEAD"],
+                    cwd=repo_path,
+                    check=True,
+                    capture_output=True,
+                )
+                subprocess.run(
+                    ["git", "checkout", "main"], cwd=repo_path, check=True, capture_output=True
+                )
             except Exception:
                 pass
         finally:
@@ -1253,9 +1406,15 @@ class EvolutionEngine:
                 try:
                     for change in result.get("changes_applied", []):
                         path = change.get("path", "")
-                        if path.endswith(".py") and change.get("kind") in ("create", "modify", None):
+                        if path.endswith(".py") and change.get("kind") in (
+                            "create",
+                            "modify",
+                            None,
+                        ):
                             # Convert file path to module path and try importing
-                            module_path = path.removesuffix(".py").replace("/", ".").replace("\\", ".")
+                            module_path = (
+                                path.removesuffix(".py").replace("/", ".").replace("\\", ".")
+                            )
                             if module_path.endswith("."):
                                 module_path = module_path[:-1]
                             # Remove .py suffix properly
@@ -1263,29 +1422,34 @@ class EvolutionEngine:
                                 module_path = module_path[:-3]
                             try:
                                 import importlib
+
                                 importlib.import_module(module_path)
                             except Exception as import_err:
                                 result["import_warnings"] = result.get("import_warnings", [])
-                                result["import_warnings"].append({
-                                    "path": path,
-                                    "module": module_path,
-                                    "error": str(import_err)[:200],
-                                })
+                                result["import_warnings"].append(
+                                    {
+                                        "path": path,
+                                        "module": module_path,
+                                        "error": str(import_err)[:200],
+                                    }
+                                )
                     # If ALL new files failed to import, mark as degraded
-                    if result.get("import_warnings") and len(result["import_warnings"]) == len(result.get("changes_applied", [])):
+                    if result.get("import_warnings") and len(result["import_warnings"]) == len(
+                        result.get("changes_applied", [])
+                    ):
                         result["success"] = False
                         result["failure_reason"] = "All new files failed import verification"
                 except Exception:
                     pass  # Don't let verification crash the whole flow
-        
+
         return result
-    
+
     def _apply_config_mutation(self, mutation: Mutation) -> Dict[str, Any]:
         from core.agent_config import get_config_store
         from core.evaluation import run_evaluation_suite
-        
+
         config_store = get_config_store()
-        
+
         result = {
             "mutation_id": mutation.mutation_id,
             "agent": mutation.agent_name,
@@ -1295,11 +1459,12 @@ class EvolutionEngine:
             "timestamp": datetime.utcnow().isoformat(),
             "success": False,
         }
-        
+
         proposed_changes = mutation.proposed_changes or {}
         if isinstance(proposed_changes, dict):
             try:
                 from core.mutation_safety_gate import check_mutation_safety
+
                 is_safe, reason = check_mutation_safety(proposed_changes)
                 if not is_safe:
                     result["safety_blocked"] = True
@@ -1308,33 +1473,35 @@ class EvolutionEngine:
                     return result
             except Exception as exc:
                 result["safety_error"] = str(exc)
-        
+
         try:
             current_config = config_store.get_active(mutation.agent_name)
             current_version = current_config.get("version", "v1.0.0")
-            
+
             new_version = config_store.create_version(
                 agent_name=mutation.agent_name,
                 changes=mutation.proposed_changes,
                 parent_version=current_version,
-                mutation_id=mutation.mutation_id
+                mutation_id=mutation.mutation_id,
             )
-            
-            result["changes_applied"].append({
-                "type": mutation.mutation_type.value,
-                "description": mutation.description,
-                "new_version": new_version,
-                "parent_version": current_version,
-                "status": "created"
-            })
-            
+
+            result["changes_applied"].append(
+                {
+                    "type": mutation.mutation_type.value,
+                    "description": mutation.description,
+                    "new_version": new_version,
+                    "parent_version": current_version,
+                    "status": "created",
+                }
+            )
+
             eval_results = run_evaluation_suite(mutation.agent_name, new_version)
             result["evaluation"] = eval_results
-            
+
             previous_score = current_config.get("last_eval_score", 0.5)
             new_score = eval_results.get("score", 0.0)
             tolerance = 0.05
-            
+
             if new_score >= previous_score - tolerance:
                 config_store.promote(mutation.agent_name, new_version)
                 result["promotion"] = "promoted"
@@ -1342,6 +1509,7 @@ class EvolutionEngine:
                 result["success"] = True
                 mutation.rollout_state = "canary"
                 from core.rollout import _fleet_targets as _get_fleet_targets
+
                 mutation.rollout_targets = _get_fleet_targets(mutation.agent_name)
                 mutation.rollout_current_index = 0
                 mutation.rollout_started_at = datetime.now(timezone.utc).isoformat()
@@ -1352,60 +1520,77 @@ class EvolutionEngine:
                 result["score_regression"] = new_score - previous_score
                 result["success"] = True
                 self._save_mutation(mutation)
-            
+
             try:
                 import subprocess
+
                 repo_path = PROJECT_ROOT
                 proposed_changes = mutation.proposed_changes or {}
                 if "temperature" in proposed_changes:
                     result["git_commit"] = False
-                    result["git_commit_error"] = "Blocked autonomous commit: temperature mutations are disabled"
+                    result["git_commit_error"] = (
+                        "Blocked autonomous commit: temperature mutations are disabled"
+                    )
                     return result
                 from core.git_guard import main_pushes_allowed
+
                 if main_pushes_allowed() and (repo_path / ".git").exists():
-                    subprocess.run(["git", "add", "agent_configs/", "versions/"], cwd=repo_path, check=True, capture_output=True)
+                    subprocess.run(
+                        ["git", "add", "agent_configs/", "versions/"],
+                        cwd=repo_path,
+                        check=True,
+                        capture_output=True,
+                    )
                     from core.council_git_identity import council_commit_args
+
                     commit_msg = f"Autonomous config mutation {mutation.mutation_id[:12]}: {mutation.description[:50]}"
-                    subprocess.run(["git", "commit"] + council_commit_args(commit_msg), cwd=repo_path, check=True, capture_output=True, text=True)
+                    subprocess.run(
+                        ["git", "commit"] + council_commit_args(commit_msg),
+                        cwd=repo_path,
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
                     result["git_commit"] = True
             except Exception as exc:
                 result["git_commit_error"] = str(exc)
-            
+
             return result
-        
+
         except Exception as e:
             result["error"] = str(e)
             result["status"] = "failed"
             result["success"] = False
             return result
-    
+
     def _save_mutation(self, mutation: Mutation):
         # Ensure directory exists before writing
         self.mutations_dir.mkdir(parents=True, exist_ok=True)
-        
+
         mutation_file = self.mutations_dir / f"mutation_{mutation.mutation_id}.json"
         with open(mutation_file, "w") as f:
             json.dump(mutation.to_dict(), f, indent=2)
-        
+
         # Sync significant status changes to central roadmap
         try:
-            from core.roadmap_sync import sync_to_roadmap, SYNC_STATUSES
+            from core.roadmap_sync import SYNC_STATUSES, sync_to_roadmap
+
             if mutation.status.value in SYNC_STATUSES:
                 sync_to_roadmap(mutation.to_dict())
         except Exception as exc:
             print(f"[EVOLUTION] Roadmap sync failed (non-fatal): {exc}")
-    
+
     def get_mutation(self, mutation_id: str) -> Optional[Mutation]:
         return self.mutations.get(mutation_id)
-    
+
     def get_agent_mutations(self, agent_name: str, status: MutationStatus = None) -> List[Mutation]:
         mutations = [m for m in self.mutations.values() if m.agent_name == agent_name]
-        
+
         if status:
             mutations = [m for m in mutations if m.status == status]
-        
+
         return sorted(mutations, key=lambda m: m.timestamp, reverse=True)
-    
+
     def get_pending_approvals(self) -> List[Mutation]:
         self.expire_pending_approvals()
         self.expire_stale_proposed()
@@ -1415,14 +1600,20 @@ class EvolutionEngine:
         mutations = list(self.mutations.values())
         if agent_name:
             mutations = [m for m in mutations if m.agent_name == agent_name]
-        promoted = [m for m in mutations if m.status in (MutationStatus.PROMOTED, MutationStatus.IMPLEMENTED)]
+        promoted = [
+            m
+            for m in mutations
+            if m.status in (MutationStatus.PROMOTED, MutationStatus.IMPLEMENTED)
+        ]
         return sorted(promoted, key=lambda m: m.timestamp, reverse=True)[:limit]
 
     def get_failed_mutations(self, agent_name: str = None, limit: int = 5) -> List[Mutation]:
         mutations = list(self.mutations.values())
         if agent_name:
             mutations = [m for m in mutations if m.agent_name == agent_name]
-        failed = [m for m in mutations if m.status in (MutationStatus.ROLLED_BACK, MutationStatus.FAILED)]
+        failed = [
+            m for m in mutations if m.status in (MutationStatus.ROLLED_BACK, MutationStatus.FAILED)
+        ]
         return sorted(failed, key=lambda m: m.timestamp, reverse=True)[:limit]
 
     def expire_pending_approvals(self) -> None:
@@ -1458,20 +1649,20 @@ class EvolutionEngine:
                 {
                     "mutation_id": mutation_id,
                     "reason": "Pending approval expired (TTL)",
-                }
+                },
             )
 
             print(f"[EVOLUTION] Mutation approval expired: {mutation_id}")
 
     def expire_stale_proposed(self) -> int:
         """Reject mutations stuck at 'proposed' for >48 hours (never reached voting).
-        
+
         This cleans up legacy mutations from before the auto-advance-to-pending logic.
         Returns count of expired mutations.
         """
         STALE_PROPOSED_HOURS = 48
         expired_count = 0
-        
+
         for mutation in list(self.mutations.values()):
             if mutation.status != MutationStatus.PROPOSED:
                 continue
@@ -1479,26 +1670,38 @@ class EvolutionEngine:
                 proposed_time = datetime.fromisoformat(mutation.timestamp)
             except (ValueError, TypeError):
                 continue
-            
+
             age_hours = (datetime.utcnow() - proposed_time).total_seconds() / 3600
             if age_hours > STALE_PROPOSED_HOURS:
                 mutation.status = MutationStatus.REJECTED
-                mutation.rejection_reason = f"Stale: stuck at proposed for {int(age_hours)}h (never reached voting)"
+                mutation.rejection_reason = (
+                    f"Stale: stuck at proposed for {int(age_hours)}h (never reached voting)"
+                )
                 self._save_mutation(mutation)
                 try:
                     get_deduplicator().defer_mutation(mutation, "Stale proposed - never voted on")
                 except Exception:
                     pass
                 expired_count += 1
-        
+
         if expired_count > 0:
-            print(f"[EVOLUTION] Expired {expired_count} stale proposed mutations (>48h without voting)")
-        
+            print(
+                f"[EVOLUTION] Expired {expired_count} stale proposed mutations (>48h without voting)"
+            )
+
         return expired_count
 
-    async def _send_mutation_telegram(self, mutation_id: str, status: str, agent_name: str, speaker: str = "EVOLUTION", mutation: Optional[Dict[str, Any]] = None) -> None:
+    async def _send_mutation_telegram(
+        self,
+        mutation_id: str,
+        status: str,
+        agent_name: str,
+        speaker: str = "EVOLUTION",
+        mutation: Optional[Dict[str, Any]] = None,
+    ) -> None:
         try:
             from core.telegram import get_telegram_bot
+
             bot = get_telegram_bot()
             if bot.bot_token and bot.chat_id:
                 await bot.send_mutation_notification(
@@ -1511,7 +1714,9 @@ class EvolutionEngine:
         except Exception as exc:
             print(f"[EVOLUTION] Telegram notification failed: {exc}")
 
-    async def collect_council_votes(self, mutation_id: str, discussion_context: Optional[str] = None) -> Dict[str, Any]:
+    async def collect_council_votes(
+        self, mutation_id: str, discussion_context: Optional[str] = None
+    ) -> Dict[str, Any]:
         if mutation_id not in self.mutations:
             return {"success": False, "error": "Mutation not found"}
 
@@ -1564,6 +1769,7 @@ Respond exactly as:
             try:
                 from core.api_router import get_llm_router
                 from core.react import extract_react_parts
+
                 router = get_llm_router()
                 response = await router.route_request(
                     messages=[
@@ -1605,7 +1811,7 @@ Respond exactly as:
                     "proposal_id": proposal_id,
                     "vote": vote_value,
                     "reason": vote_reason,
-                }
+                },
             )
 
         mutation.votes = votes
@@ -1627,7 +1833,7 @@ Respond exactly as:
                     "mutation_id": mutation_id,
                     "proposal_id": proposal_id,
                     "votes": votes,
-                }
+                },
             )
 
             send_message(
@@ -1639,12 +1845,16 @@ Respond exactly as:
             )
 
             print(f"[EVOLUTION] Mutation approved by council: {mutation_id}")
-            await self._send_mutation_telegram(mutation_id, "APPROVED", mutation.agent_name, "GOVERNANCE", mutation.to_dict())
+            await self._send_mutation_telegram(
+                mutation_id, "APPROVED", mutation.agent_name, "GOVERNANCE", mutation.to_dict()
+            )
             result = self.implement_mutation(mutation_id)
             if result.get("success"):
                 print(f"[EVOLUTION] Mutation {mutation_id} implemented successfully")
             else:
-                print(f"[EVOLUTION] Mutation {mutation_id} approved but implementation failed: {result.get('error')}")
+                print(
+                    f"[EVOLUTION] Mutation {mutation_id} approved but implementation failed: {result.get('error')}"
+                )
 
             return {"success": True, "result": result, "votes": votes, "consensus": "approved"}
 
@@ -1664,35 +1874,43 @@ Respond exactly as:
                 "mutation_id": mutation_id,
                 "proposal_id": proposal_id,
                 "votes": votes,
-            }
+            },
         )
 
         print(f"[EVOLUTION] Mutation rejected by council: {mutation_id}")
-        await self._send_mutation_telegram(mutation_id, "REJECTED", mutation.agent_name, "GOVERNANCE", mutation.to_dict())
-        return {"success": False, "error": "Council rejected", "votes": votes, "consensus": "rejected"}
+        await self._send_mutation_telegram(
+            mutation_id, "REJECTED", mutation.agent_name, "GOVERNANCE", mutation.to_dict()
+        )
+        return {
+            "success": False,
+            "error": "Council rejected",
+            "votes": votes,
+            "consensus": "rejected",
+        }
 
     def get_evolution_stats(self) -> Dict[str, Any]:
         stats = {
             "total_mutations": len(self.mutations),
             "by_status": {},
             "by_agent": {},
-            "by_type": {}
+            "by_type": {},
         }
-        
+
         for mutation in self.mutations.values():
             status_key = mutation.status.value
             stats["by_status"][status_key] = stats["by_status"].get(status_key, 0) + 1
-            
+
             agent_key = mutation.agent_name
             stats["by_agent"][agent_key] = stats["by_agent"].get(agent_key, 0) + 1
-            
+
             type_key = mutation.mutation_type.value
             stats["by_type"][type_key] = stats["by_type"].get(type_key, 0) + 1
-        
+
         return stats
 
     def advance_rollout(self, mutation_id: str) -> Dict[str, Any]:
         from core.rollout import advance_rollout as _advance
+
         mutation = self.get_mutation(mutation_id)
         if not mutation:
             return {"success": False, "error": "Mutation not found"}
@@ -1700,13 +1918,15 @@ Respond exactly as:
 
     def rollout_status(self, mutation_id: str) -> Dict[str, Any]:
         from core.rollout import rollout_status as _status
+
         mutation = self.get_mutation(mutation_id)
         if not mutation:
             return {"success": False, "error": "Mutation not found"}
         return _status(mutation)
 
-    
-    def _classify_mutation_pillar(self, agent_name: str, proposed_changes: Dict[str, Any], description: str) -> Optional[int]:
+    def _classify_mutation_pillar(
+        self, agent_name: str, proposed_changes: Dict[str, Any], description: str
+    ) -> Optional[int]:
         """Classify mutation into a mission pillar using path mapping + keyword fallback."""
         # Try path-based classification first (for file_changes mutations)
         file_changes = proposed_changes.get("file_changes") or []
@@ -1721,11 +1941,72 @@ Respond exactly as:
         # Keyword-based fallback for parameter-only mutations
         text = f"{description} {' '.join(str(v) for v in proposed_changes.values())}".lower()
         pillar_keywords = {
-            1: ["self-evolve", "self-improve", "learn", "optimize", "feedback", "mutation", "evolution", "temperature", "prompt", "strategy", "adaptive", "tuning", "performance", "success rate"],
-            2: ["cost", "cheap", "free", "failover", "groq", "cloud", "provider", "resource", "quota", "rate limit", "cooldown", "cache", "batch"],
-            3: ["provider", "model", "agnostic", "fallback", "ollama", "cloud-first", "router", "tool", "scrape", "research", "discovery"],
-            4: ["persist", "sqlite", "database", "checkpoint", "store", "recovery", "state", "memory", "durable", "integrity"],
-            5: ["telegram", "human", "operator", "command", "interface", "steer", "notification", "companion"],
+            1: [
+                "self-evolve",
+                "self-improve",
+                "learn",
+                "optimize",
+                "feedback",
+                "mutation",
+                "evolution",
+                "temperature",
+                "prompt",
+                "strategy",
+                "adaptive",
+                "tuning",
+                "performance",
+                "success rate",
+            ],
+            2: [
+                "cost",
+                "cheap",
+                "free",
+                "failover",
+                "groq",
+                "cloud",
+                "provider",
+                "resource",
+                "quota",
+                "rate limit",
+                "cooldown",
+                "cache",
+                "batch",
+            ],
+            3: [
+                "provider",
+                "model",
+                "agnostic",
+                "fallback",
+                "ollama",
+                "cloud-first",
+                "router",
+                "tool",
+                "scrape",
+                "research",
+                "discovery",
+            ],
+            4: [
+                "persist",
+                "sqlite",
+                "database",
+                "checkpoint",
+                "store",
+                "recovery",
+                "state",
+                "memory",
+                "durable",
+                "integrity",
+            ],
+            5: [
+                "telegram",
+                "human",
+                "operator",
+                "command",
+                "interface",
+                "steer",
+                "notification",
+                "companion",
+            ],
         }
 
         best_pillar = None
@@ -1750,121 +2031,132 @@ Respond exactly as:
             if allowed.endswith("/") and file_path.startswith(allowed):
                 return True
         return False
-    
+
     def _estimate_resource_impact(self, proposed_changes: Dict[str, Any]) -> Dict[str, Any]:
         """Estimate resource impact of a mutation."""
         impact = {
             "api_calls_estimate": 0,
             "providers_affected": [],
             "quota_impact_percent": 0.0,
-            "risk_level": "low"
+            "risk_level": "low",
         }
-        
+
         if "temperature" in proposed_changes:
             impact["api_calls_estimate"] += 5
             impact["providers_affected"] = ["openrouter", "groq", "deepseek"]
-        
+
         if "system_prompt" in proposed_changes:
             impact["api_calls_estimate"] += 20
             impact["providers_affected"] = ["openrouter", "groq", "deepseek"]
             impact["risk_level"] = "medium"
-        
+
         if "max_retries" in proposed_changes:
             impact["api_calls_estimate"] += 10
             impact["providers_affected"] = ["openrouter", "groq", "deepseek"]
-        
+
         if impact["api_calls_estimate"] > 50:
             impact["risk_level"] = "high"
-            impact["quota_impact_percent"] = min(100.0, (impact["api_calls_estimate"] / 1000.0) * 100)
-        
+            impact["quota_impact_percent"] = min(
+                100.0, (impact["api_calls_estimate"] / 1000.0) * 100
+            )
+
         return impact
-    
+
     def score_mutation(self, mutation_obj: Dict) -> int:
         """Score a mutation 0-100. Only propose if > 60."""
         pillar = mutation_obj.get("mission_pillar")
         proposed_changes = mutation_obj.get("proposed_changes", {})
         description = mutation_obj.get("description", "")
-        
+
         alignment = self._score_alignment(pillar, description, proposed_changes)
         gain = self._estimate_performance_gain(mutation_obj)
         risk = 100 - self._assess_risk(mutation_obj)
         testability = self._rate_testability(mutation_obj)
-        
-        final_score = int(
-            alignment * 0.40 +
-            gain * 0.30 +
-            risk * 0.20 +
-            testability * 0.10
-        )
-        
+
+        final_score = int(alignment * 0.40 + gain * 0.30 + risk * 0.20 + testability * 0.10)
+
         mutation_obj["quality_score"] = final_score
         mutation_obj["quality_breakdown"] = {
             "alignment": alignment,
             "performance_gain": gain,
             "risk_safety": risk,
-            "testability": testability
+            "testability": testability,
         }
-        
+
         return final_score
-    
-    def _score_alignment(self, pillar: Optional[int], description: str, proposed_changes: Dict[str, Any]) -> int:
+
+    def _score_alignment(
+        self, pillar: Optional[int], description: str, proposed_changes: Dict[str, Any]
+    ) -> int:
         if pillar is None:
             return 0
-        pillar_desc = MISSION_PILLARS.get(pillar, "")
+        MISSION_PILLARS.get(pillar, "")
         text = f"{description} {' '.join(str(v) for v in proposed_changes.values())}".lower()
         pillar_keywords = {
-            1: ["self-evolve", "self-improve", "learn", "optimize", "feedback", "mutation", "evolution"],
+            1: [
+                "self-evolve",
+                "self-improve",
+                "learn",
+                "optimize",
+                "feedback",
+                "mutation",
+                "evolution",
+            ],
             2: ["cost", "cheap", "free", "failover", "groq", "cloud", "provider", "resource"],
             3: ["provider", "model", "agnostic", "fallback", "ollama", "cloud-first", "router"],
             4: ["persist", "sqlite", "database", "checkpoint", "store", "recovery", "state"],
-            5: ["telegram", "human", "operator", "command", "interface", "steer", "notification"]
+            5: ["telegram", "human", "operator", "command", "interface", "steer", "notification"],
         }
         keywords = pillar_keywords.get(pillar, [])
         matches = sum(1 for kw in keywords if kw in text)
         return min(100, int(40 + (matches / max(len(keywords), 1)) * 60))
-    
+
     def _estimate_performance_gain(self, mutation_obj: Dict) -> int:
         past_similar = self.find_similar_mutations(mutation_obj)
         if not past_similar:
             return 50
-        improvements = [m.expected_improvement for m in past_similar if m.expected_improvement is not None]
+        improvements = [
+            m.expected_improvement for m in past_similar if m.expected_improvement is not None
+        ]
         if not improvements:
             return 50
         avg_gain = sum(improvements) / len(improvements)
         score = 50 + (avg_gain * 100)
         return max(0, min(100, int(score)))
-    
+
     def _assess_risk(self, mutation_obj: Dict) -> int:
         risk_level = mutation_obj.get("risk_level", "medium")
         risk_map = {"low": 20, "medium": 50, "high": 80}
         base_score = risk_map.get(risk_level, 50)
-        
+
         proposed_changes = mutation_obj.get("proposed_changes", {})
         risky_params = ["system_prompt", "prompt", "code", "function", "class"]
-        extra_risk = sum(5 for k in proposed_changes if any(rp in str(k).lower() for rp in risky_params))
-        
+        extra_risk = sum(
+            5 for k in proposed_changes if any(rp in str(k).lower() for rp in risky_params)
+        )
+
         return min(100, base_score + extra_risk)
-    
+
     def _rate_testability(self, mutation_obj: Dict) -> int:
         proposed_changes = mutation_obj.get("proposed_changes", {})
         if not proposed_changes:
             return 30
-        
+
         testable_types = {
             "parameter_adjustment": 80,
             "prompt_optimization": 70,
             "behavior_change": 60,
             "tool_addition": 50,
-            "strategy_evolution": 40
+            "strategy_evolution": 40,
         }
         mutation_type = mutation_obj.get("mutation_type", "behavior_change")
         base_score = testable_types.get(mutation_type, 50)
-        
+
         if "temperature" in proposed_changes or "max_retries" in proposed_changes:
             base_score = min(100, base_score + 20)
-        
+
         return base_score
-    
+
     def find_similar_mutations(self, mutation_obj: Dict) -> List[Mutation]:
         description = mutation_obj.get("description", "").lower()
         similar = []
@@ -1877,22 +2169,26 @@ Respond exactly as:
                     if overlap > 0.3:
                         similar.append(m)
         return similar
-    
+
     def update_roadmap(self) -> None:
         """Update MUTATIONS_ROADMAP.md with current mutation rankings."""
         mutations = list(self.mutations.values())
         mutations.sort(key=lambda m: m.quality_score or 0, reverse=True)
         top = mutations[:10]
-        
-        promoted = [m for m in mutations if m.status in (MutationStatus.PROMOTED, MutationStatus.IMPLEMENTED)][:5]
+
+        promoted = [
+            m
+            for m in mutations
+            if m.status in (MutationStatus.PROMOTED, MutationStatus.IMPLEMENTED)
+        ][:5]
         rejected = [m for m in mutations if m.status == MutationStatus.REJECTED][:5]
-        
+
         with open("MUTATIONS_ROADMAP.md", "w", encoding="utf-8") as f:
             f.write("# Autonomous Mutation Roadmap\n\n")
             f.write(f"**Last Updated**: {datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}\n")
             f.write(f"**Total Proposed**: {len(set(m.mutation_id for m in mutations))}\n")
             f.write("**Top Candidates**: Top 10 by quality score\n\n")
-            
+
             f.write("## Next Mutations to Evaluate (Top 10)\n\n")
             f.write("| Rank | ID | Pillar | Description | Quality Score | Resource | Status |\n")
             f.write("|------|----|--------|-------------|--------------|----------|--------|\n")
@@ -1904,18 +2200,23 @@ Respond exactly as:
                     risk = m.resource_impact.get("risk_level", "low")
                     calls = m.resource_impact.get("api_calls_estimate", 0)
                     resource = f"{risk} ({calls} calls)"
-                f.write(f"| {rank} | {m.mutation_id[:12]} | {pillar} | {m.description[:40]} | {score} | {resource} | {m.status.value} |\n")
-            
+                f.write(
+                    f"| {rank} | {m.mutation_id[:12]} | {pillar} | {m.description[:40]} | {score} | {resource} | {m.status.value} |\n"
+                )
+
             f.write("\n## Quota Status\n\n")
             f.write("| Provider | Daily Limit | Used Today | Available |\n")
             f.write("|----------|-------------|------------|----------|\n")
             try:
                 from core.quota_monitor import quota_monitor
+
                 quota_status = quota_monitor.get_status()
                 if quota_status:
                     for provider_name in sorted(quota_status.keys()):
                         data = quota_status[provider_name]
-                        f.write(f"| {provider_name.title()} | {data['limit']} | {data['used']} | {data['available']} |\n")
+                        f.write(
+                            f"| {provider_name.title()} | {data['limit']} | {data['used']} | {data['available']} |\n"
+                        )
                 else:
                     f.write("| OpenRouter | 1000 | ~450 | ~550 |\n")
                     f.write("| Groq | 1000 | ~200 | ~800 |\n")
@@ -1925,14 +2226,16 @@ Respond exactly as:
                 f.write("| Groq | 1000 | ~200 | ~800 |\n")
                 f.write("| DeepSeek | 1000 | ~100 | ~900 |\n")
             f.write("\n> High-cost mutations (>50 API calls) are paused if quota exceeds 80%.\n")
-            
+
             f.write("\n## In Progress (Approved by Council)\n\n")
             f.write("| ID | Description | Approved | Started | Tests |\n")
             f.write("|----|-------------|----------|---------|-------|\n")
             approved = [m for m in mutations if m.status == MutationStatus.APPROVED][:5]
             for m in approved:
-                f.write(f"| {m.mutation_id[:12]} | {m.description[:40]} | {m.approved_by or 'N/A'} | {m.approval_timestamp[:10] if m.approval_timestamp else 'N/A'} | Running |\n")
-            
+                f.write(
+                    f"| {m.mutation_id[:12]} | {m.description[:40]} | {m.approved_by or 'N/A'} | {m.approval_timestamp[:10] if m.approval_timestamp else 'N/A'} | Running |\n"
+                )
+
             f.write("\n## Completed & Promoted\n\n")
             f.write("| ID | Description | Completed | Result | Metrics |\n")
             f.write("|----|-------------|-----------|--------|--------|\n")
@@ -1941,15 +2244,19 @@ Respond exactly as:
                 score_improvement = result.get("score_improvement", "N/A")
                 if isinstance(score_improvement, float):
                     score_improvement = f"+{score_improvement:.1%}"
-                f.write(f"| {m.mutation_id[:12]} | {m.description[:40]} | {m.implementation_timestamp[:10] if m.implementation_timestamp else 'N/A'} | Success | Accuracy: {score_improvement} |\n")
-            
+                f.write(
+                    f"| {m.mutation_id[:12]} | {m.description[:40]} | {m.implementation_timestamp[:10] if m.implementation_timestamp else 'N/A'} | Success | Accuracy: {score_improvement} |\n"
+                )
+
             f.write("\n## Rejected\n\n")
             f.write("| ID | Description | Reason | Score |\n")
             f.write("|----|-------------|--------|-------|\n")
             for m in rejected:
                 score = m.quality_score if m.quality_score is not None else "N/A"
-                f.write(f"| {m.mutation_id[:12]} | {m.description[:40]} | {m.rejection_reason or 'N/A'} | {score} |\n")
-            
+                f.write(
+                    f"| {m.mutation_id[:12]} | {m.description[:40]} | {m.rejection_reason or 'N/A'} | {score} |\n"
+                )
+
             f.write("\n---\n\n")
             f.write("## How This Works\n\n")
             f.write("1. Council proposes mutation\n")
@@ -1959,24 +2266,35 @@ Respond exactly as:
             f.write("5. Operator approves -> moves to In Progress\n")
             f.write("6. Evaluation completes -> moves to Completed or rejected\n")
             f.write("7. File auto-updates every 30 minutes\n")
-    
+
     def auto_commit_roadmap(self) -> None:
         """Commit MUTATIONS_ROADMAP.md if changed. Push requires operator approval."""
         try:
             import subprocess
-            
-            status = subprocess.run(["git", "status", "--porcelain", "MUTATIONS_ROADMAP.md"], capture_output=True, text=True)
+
+            status = subprocess.run(
+                ["git", "status", "--porcelain", "MUTATIONS_ROADMAP.md"],
+                capture_output=True,
+                text=True,
+            )
             if status.returncode == 0 and status.stdout.strip():
                 subprocess.run(["git", "add", "MUTATIONS_ROADMAP.md"], check=True)
                 from core.council_git_identity import council_commit_args
-                subprocess.run(["git", "commit"] + council_commit_args("Auto-update MUTATIONS_ROADMAP.md"), check=True)
-                print("[EVOLUTION] MUTATIONS_ROADMAP.md auto-committed. Push requires operator approval.")
+
+                subprocess.run(
+                    ["git", "commit"] + council_commit_args("Auto-update MUTATIONS_ROADMAP.md"),
+                    check=True,
+                )
+                print(
+                    "[EVOLUTION] MUTATIONS_ROADMAP.md auto-committed. Push requires operator approval."
+                )
         except Exception as e:
             print(f"[EVOLUTION] Failed to auto-commit roadmap: {e}")
-    
+
     def roadmap_update_loop(self) -> None:
         """Background daemon that updates MUTATIONS_ROADMAP.md every 30 minutes."""
         import time
+
         print("[EVOLUTION] Roadmap update daemon started (30-minute interval)")
         while True:
             try:
@@ -1985,10 +2303,11 @@ Respond exactly as:
             except Exception as e:
                 print(f"[EVOLUTION] Roadmap update error: {e}")
             time.sleep(1800)
-    
+
     async def roadmap_update_loop_async(self, stop_event: Optional[Any] = None) -> None:
         """Async version of roadmap_update_loop for use with asyncio."""
         import asyncio
+
         print("[EVOLUTION] Roadmap update daemon started (30-minute interval)")
         while not (stop_event and stop_event.is_set()):
             try:
@@ -1997,14 +2316,17 @@ Respond exactly as:
             except Exception as e:
                 print(f"[EVOLUTION] Roadmap update error: {e}")
             await asyncio.sleep(1800)
-    
+
+
 _evolution_engine = None
+
 
 def get_evolution_engine() -> EvolutionEngine:
     global _evolution_engine
     if _evolution_engine is None:
         _evolution_engine = EvolutionEngine()
     return _evolution_engine
+
 
 def propose_mutation(
     agent_name: str,
@@ -2013,29 +2335,39 @@ def propose_mutation(
     rationale: str,
     proposed_changes: Dict[str, Any],
     expected_improvement: float,
-    risk_level: str = "medium"
+    risk_level: str = "medium",
 ) -> Mutation:
     engine = get_evolution_engine()
     return engine.propose_mutation(
-        agent_name, mutation_type, description, rationale,
-        proposed_changes, expected_improvement, risk_level
+        agent_name,
+        mutation_type,
+        description,
+        rationale,
+        proposed_changes,
+        expected_improvement,
+        risk_level,
     )
+
 
 def approve_mutation(mutation_id: str, approved_by: str = "human") -> bool:
     engine = get_evolution_engine()
     return engine.approve_mutation(mutation_id, approved_by)
 
+
 def reject_mutation(mutation_id: str, reason: str, rejected_by: str = "human") -> bool:
     engine = get_evolution_engine()
     return engine.reject_mutation(mutation_id, reason, rejected_by)
+
 
 def implement_mutation(mutation_id: str) -> Dict[str, Any]:
     engine = get_evolution_engine()
     return engine.implement_mutation(mutation_id)
 
+
 def get_pending_approvals() -> List[Mutation]:
     engine = get_evolution_engine()
     return engine.get_pending_approvals()
+
 
 def get_evolution_stats() -> Dict[str, Any]:
     engine = get_evolution_engine()
@@ -2054,14 +2386,14 @@ def rollout_status(mutation_id: str) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     import argparse
-    
+
     parser = argparse.ArgumentParser(description="Evolution engine for agent self-modification")
     parser.add_argument("--stats", action="store_true", help="Show evolution statistics")
     parser.add_argument("--pending", action="store_true", help="Show pending approvals")
     parser.add_argument("--agent", help="Show mutations for specific agent")
-    
+
     args = parser.parse_args()
-    
+
     if args.stats:
         stats = get_evolution_stats()
         print(json.dumps(stats, indent=2))

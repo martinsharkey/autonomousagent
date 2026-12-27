@@ -1,29 +1,21 @@
-from typing import Dict, Any
+import os
 import subprocess
 import tempfile
-import os
+
 
 def execute_code_mode(script_content: str, language: str = "python") -> str:
     """Execute a script in code mode - agent writes script, sandbox executes, returns only final output."""
-    with tempfile.NamedTemporaryFile(mode='w', suffix=f'.{language}', delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(mode="w", suffix=f".{language}", delete=False) as tmp:
         tmp.write(script_content)
         tmp_path = tmp.name
 
     try:
         if language == "python":
             result = subprocess.run(
-                ["python", tmp_path],
-                capture_output=True,
-                text=True,
-                timeout=30
+                ["python", tmp_path], capture_output=True, text=True, timeout=30
             )
         elif language == "javascript":
-            result = subprocess.run(
-                ["node", tmp_path],
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
+            result = subprocess.run(["node", tmp_path], capture_output=True, text=True, timeout=30)
         else:
             return f"Unsupported language: {language}"
 
@@ -39,6 +31,7 @@ def execute_code_mode(script_content: str, language: str = "python") -> str:
     finally:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
+
 
 def generate_code_mode_prompt(task_description: str) -> str:
     """Generate prompt for code mode - instructs agent to write a single script."""

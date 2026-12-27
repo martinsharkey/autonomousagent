@@ -13,12 +13,11 @@ Reports findings to the council, which can then trigger cleanup mutations.
 Does NOT delete anything autonomously — only reports and recommends.
 """
 
-import os
-import json
 import hashlib
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Any, Dict, List
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -115,7 +114,9 @@ def audit_loop_history(max_age_hours: int = 48) -> Dict[str, Any]:
                 results["stale_count"] += 1
 
     if results["stale_count"] > 200:
-        results["recommendation"] = f"HIGH: {results['stale_count']} stale loop files. Archive old cycles."
+        results["recommendation"] = (
+            f"HIGH: {results['stale_count']} stale loop files. Archive old cycles."
+        )
     elif results["stale_count"] > 50:
         results["recommendation"] = f"MEDIUM: {results['stale_count']} stale loop files."
     else:
@@ -235,6 +236,7 @@ def full_audit() -> Dict[str, Any]:
     # Run dynamic tool quality audit (duplicates, orphans)
     try:
         from tools.auto_discovery import audit_tool_quality
+
         report["tool_quality"] = audit_tool_quality()
     except Exception as e:
         report["tool_quality"] = {"error": str(e)}
@@ -255,9 +257,13 @@ def full_audit() -> Dict[str, Any]:
     # Tool quality gate recommendations
     tq = report.get("tool_quality", {})
     if tq.get("duplicate_purpose"):
-        priorities.append(f"🟡 {len(tq['duplicate_purpose'])} tool pairs have overlapping purpose — consolidate")
+        priorities.append(
+            f"🟡 {len(tq['duplicate_purpose'])} tool pairs have overlapping purpose — consolidate"
+        )
     if tq.get("orphaned_files"):
-        priorities.append(f"🟡 {len(tq['orphaned_files'])} tool files failed to register — fix or remove")
+        priorities.append(
+            f"🟡 {len(tq['orphaned_files'])} tool files failed to register — fix or remove"
+        )
 
     if report["dead_code"].get("zero_byte_files"):
         priorities.append("⚪ Remove zero-byte dead files")
@@ -280,57 +286,61 @@ def generate_council_report() -> str:
     for action in report["priority_actions"]:
         lines.append(f"- {action}")
 
-    lines.extend([
-        "",
-        "## Mutations",
-        f"- Total files: {report['mutations'].get('total_files', 0)}",
-        f"- Size: {round(report['mutations'].get('total_size_bytes', 0) / (1024*1024), 1)}MB",
-        f"- Recommendation: {report['mutations'].get('recommendation', 'N/A')}",
-        "",
-        "## Loop History",
-        f"- Total files: {report['loops'].get('total_files', 0)}",
-        f"- Size: {round(report['loops'].get('total_size_bytes', 0) / (1024*1024), 1)}MB",
-        f"- Stale: {report['loops'].get('stale_count', 0)}",
-        f"- Recommendation: {report['loops'].get('recommendation', 'N/A')}",
-        "",
-        "## Tools",
-        f"- Total tools: {report['tools'].get('total_tools', 0)}",
-        f"- Empty files: {len(report['tools'].get('empty_files', []))}",
-        f"- Potential duplicates: {len(report['tools'].get('potential_duplicates', []))}",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Mutations",
+            f"- Total files: {report['mutations'].get('total_files', 0)}",
+            f"- Size: {round(report['mutations'].get('total_size_bytes', 0) / (1024*1024), 1)}MB",
+            f"- Recommendation: {report['mutations'].get('recommendation', 'N/A')}",
+            "",
+            "## Loop History",
+            f"- Total files: {report['loops'].get('total_files', 0)}",
+            f"- Size: {round(report['loops'].get('total_size_bytes', 0) / (1024*1024), 1)}MB",
+            f"- Stale: {report['loops'].get('stale_count', 0)}",
+            f"- Recommendation: {report['loops'].get('recommendation', 'N/A')}",
+            "",
+            "## Tools",
+            f"- Total tools: {report['tools'].get('total_tools', 0)}",
+            f"- Empty files: {len(report['tools'].get('empty_files', []))}",
+            f"- Potential duplicates: {len(report['tools'].get('potential_duplicates', []))}",
+        ]
+    )
 
     if report["tools"].get("potential_duplicates"):
         for dups in report["tools"]["potential_duplicates"][:5]:
             lines.append(f"  - Possible duplicates: {', '.join(dups)}")
 
-    lines.extend([
-        "",
-        "## Structure",
-        f"- Python files: {report['structure'].get('total_python_files', 0)}",
-        f"- JSON files: {report['structure'].get('total_json_files', 0)}",
-        f"- MD files: {report['structure'].get('total_md_files', 0)}",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Structure",
+            f"- Python files: {report['structure'].get('total_python_files', 0)}",
+            f"- JSON files: {report['structure'].get('total_json_files', 0)}",
+            f"- MD files: {report['structure'].get('total_md_files', 0)}",
+        ]
+    )
 
     return "\n".join(lines)
 
 
 def cleanup(dry_run: bool = False) -> Dict[str, Any]:
     """Actually remove stale/bloat files. Called by _maintenance_loop.
-    
+
     Safe deletion targets:
     - Stale mutation files (rejected/failed older than 7 days)
     - Old loop cycle telemetry files (older than 48h)
     - Zero-byte Python files (dead code)
     - Empty discussion_summaries
-    
+
     Does NOT touch:
     - Active/pending mutations
     - Core source code
     - Anything in git staging
-    
+
     Args:
         dry_run: If True, report what would be deleted without deleting.
-    
+
     Returns:
         Dict with counts of deleted files per category.
     """
@@ -342,7 +352,7 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
         "dry_run": dry_run,
         "errors": [],
     }
-    
+
     # 1. Purge stale mutation files (rejected/failed > 7 days old)
     mutations_dir = PROJECT_ROOT / "evolution" / "mutations"
     if mutations_dir.exists():
@@ -355,7 +365,9 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
                     continue
                 timestamp = data.get("timestamp", "")
                 try:
-                    ts = datetime.fromisoformat(timestamp.replace("Z", "+00:00").replace("+00:00", ""))
+                    ts = datetime.fromisoformat(
+                        timestamp.replace("Z", "+00:00").replace("+00:00", "")
+                    )
                 except (ValueError, AttributeError):
                     ts = datetime.fromtimestamp(f.stat().st_mtime)
                 if ts < cutoff:
@@ -366,7 +378,7 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
                     results["bytes_freed"] += size
             except Exception as e:
                 results["errors"].append(f"mutation {f.name}: {e}")
-    
+
     # 2. Purge old loop cycle files (> 48 hours)
     loops_dir = PROJECT_ROOT / "autonomous_loops"
     if loops_dir.exists():
@@ -385,7 +397,7 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
                         results["bytes_freed"] += size
                 except Exception as e:
                     results["errors"].append(f"loop {f.name}: {e}")
-    
+
     # 3. Remove zero-byte Python files (except __init__.py)
     for f in PROJECT_ROOT.rglob("*.py"):
         if f.name == "__init__.py":
@@ -399,7 +411,7 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
                 results["zero_byte_deleted"] += 1
         except Exception:
             pass
-    
+
     # 4. Clean empty discussion_summaries
     summaries_dir = PROJECT_ROOT / "discussion_summaries"
     if summaries_dir.exists():
@@ -411,5 +423,5 @@ def cleanup(dry_run: bool = False) -> Dict[str, Any]:
                     results["bytes_freed"] += f.stat().st_size
             except Exception:
                 pass
-    
+
     return results

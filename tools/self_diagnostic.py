@@ -10,11 +10,11 @@ Scans and repairs common failure patterns in runtime state:
 Usage: invoked by the agent loop when success_rate drops below threshold.
 """
 
-import sqlite3
 import json
 import os
+import sqlite3
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 # Paths (configurable via env or defaults)
 GOALS_DB_PATH = os.getenv("GOALS_DB_PATH", "data/goals.db")
@@ -32,8 +32,10 @@ def diagnose_goals() -> Tuple[List[str], List[str]]:
         conn = sqlite3.connect(GOALS_DB_PATH)
         cursor = conn.cursor()
         # Check for goals older than 7 days with status 'active'
-        cursor.execute("SELECT id, description, created_at FROM goals WHERE status='active' AND created_at < ?",
-                       (datetime.now() - timedelta(days=7),))
+        cursor.execute(
+            "SELECT id, description, created_at FROM goals WHERE status='active' AND created_at < ?",
+            (datetime.now() - timedelta(days=7),),
+        )
         stale = cursor.fetchall()
         for goal_id, desc, created in stale:
             issues.append(f"Stale goal {goal_id}: '{desc}' created {created}")
@@ -64,8 +66,14 @@ def diagnose_config() -> Tuple[List[str], List[str]]:
             if key not in config_dict:
                 issues.append(f"Missing config key: {key}")
                 # Insert default value
-                default = {"max_retries": "3", "system_prompt": "You are a helpful assistant.", "model_provider": "openai"}.get(key, "")
-                cursor.execute("INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)", (key, default))
+                default = {
+                    "max_retries": "3",
+                    "system_prompt": "You are a helpful assistant.",
+                    "model_provider": "openai",
+                }.get(key, "")
+                cursor.execute(
+                    "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)", (key, default)
+                )
                 repairs.append(f"Restored default config key {key}")
         # Check for malformed JSON values
         for key, value in rows:
@@ -115,23 +123,23 @@ def run_full_diagnostic() -> Dict[str, object]:
     """Run all diagnostic checks and return summary."""
     all_issues = []
     all_repairs = []
-    
+
     issues, repairs = diagnose_goals()
     all_issues.extend(issues)
     all_repairs.extend(repairs)
-    
+
     issues, repairs = diagnose_config()
     all_issues.extend(issues)
     all_repairs.extend(repairs)
-    
+
     issues, repairs = diagnose_audit_log()
     all_issues.extend(issues)
     all_repairs.extend(repairs)
-    
+
     return {
         "issues_found": all_issues,
         "repairs_made": all_repairs,
-        "healthy": len(all_issues) == 0
+        "healthy": len(all_issues) == 0,
     }
 
 

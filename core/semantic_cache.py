@@ -1,14 +1,17 @@
-from typing import List, Dict
-from core.state import AgentState
 import hashlib
 import json
+from typing import Dict, List
+
+from core.state import AgentState
 
 _invocation_cache: List[str] = []
 MAX_CACHE_SIZE = 10
 
+
 def _generate_invocation_hash(tool_name: str, arguments: Dict) -> str:
     payload = json.dumps({"tool": tool_name, "args": arguments}, sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
+
 
 def check_duplicate_invocation(state: AgentState) -> bool:
     last_message = state["messages"][-1].content if state["messages"] else ""
@@ -17,7 +20,7 @@ def check_duplicate_invocation(state: AgentState) -> bool:
         try:
             invocation_hash = hashlib.sha256(last_message.encode()).hexdigest()
             if invocation_hash in _invocation_cache:
-                print(f"[SEMANTIC CACHE] Duplicate invocation detected and blocked")
+                print("[SEMANTIC CACHE] Duplicate invocation detected and blocked")
                 return True
             _invocation_cache.append(invocation_hash)
             if len(_invocation_cache) > MAX_CACHE_SIZE:
@@ -26,6 +29,7 @@ def check_duplicate_invocation(state: AgentState) -> bool:
             print(f"[SEMANTIC CACHE] Error checking cache: {e}")
 
     return False
+
 
 def clear_cache():
     global _invocation_cache

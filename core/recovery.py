@@ -1,4 +1,5 @@
-from core.state_manager import load_checkpoint, list_checkpoints
+from core.state_manager import list_checkpoints, load_checkpoint
+
 
 def recover_latest():
     checkpoints = list_checkpoints()
@@ -7,6 +8,7 @@ def recover_latest():
     # Load most recent checkpoint
     latest = sorted(checkpoints)[-1]
     return load_checkpoint(latest)
+
 
 def verify_state_integrity(state):
     # Placeholder for future integrity checks (e.g., schema validation)

@@ -3,14 +3,34 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from typing import Any, Dict, List, Optional
 
 VALID_PARAMS = {
-    "autobot": ["max_retries", "system_prompt", "strategy", "learning_rate", "response_style", "evaluation_criteria", "context_window"],
-    "alpha_evaluator": ["system_prompt", "strategy", "evaluation_criteria", "scoring_weights", "threshold"],
-    "beta_worker": ["max_retries", "system_prompt", "strategy", "learning_rate", "execution_mode", "task_priority"],
+    "autobot": [
+        "max_retries",
+        "system_prompt",
+        "strategy",
+        "learning_rate",
+        "response_style",
+        "evaluation_criteria",
+        "context_window",
+    ],
+    "alpha_evaluator": [
+        "system_prompt",
+        "strategy",
+        "evaluation_criteria",
+        "scoring_weights",
+        "threshold",
+    ],
+    "beta_worker": [
+        "max_retries",
+        "system_prompt",
+        "strategy",
+        "learning_rate",
+        "execution_mode",
+        "task_priority",
+    ],
 }
 
 RECENT_PROPOSALS_MAX = 8
@@ -68,6 +88,7 @@ def _load_current_pillar() -> int:
 def _save_current_pillar(pillar: int) -> None:
     try:
         from pathlib import Path
+
         Path("evolution").mkdir(parents=True, exist_ok=True)
         with open(CURRENT_PILLAR_FILE, "w") as f:
             f.write(str(((pillar % 5) + 5) % 5 or 5))
@@ -194,7 +215,9 @@ def _load_existing_architecture() -> str:
         "governance/keys.py - Key management + rotation",
         "governance/rotate_keys.py - Key rotation CLI",
     ]
-    return "Existing architecture (do NOT duplicate these):\n" + "\n".join(f"- {m}" for m in modules)
+    return "Existing architecture (do NOT duplicate these):\n" + "\n".join(
+        f"- {m}" for m in modules
+    )
 
 
 def _build_learning_context(agent_name: str) -> str:
@@ -320,7 +343,7 @@ async def propose_mutation(
                     return proposal
                 except Exception:
                     pass
-            match = re.search(r'\{.*\}', raw, re.DOTALL)
+            match = re.search(r"\{.*\}", raw, re.DOTALL)
             if match:
                 try:
                     return json.loads(match.group())
@@ -334,13 +357,21 @@ async def propose_mutation(
                 router = get_llm_router()
                 retry_response = await router.route_request(
                     messages=[
-                        {"role": "system", "content": "Return ONLY a compact JSON object. No markdown, no extra text."},
-                        {"role": "user", "content": "Return JSON only: {\"mutation_type\":\"tool_addition\",\"description\":\"...\",\"rationale\":\"...\",\"proposed_changes\":{\"file_changes\":[{\"path\":\"tools/example.py\",\"kind\":\"create\",\"content\":\"...\"}]},\"risk_level\":\"low\",\"expected_improvement\":0.1}"},
+                        {
+                            "role": "system",
+                            "content": "Return ONLY a compact JSON object. No markdown, no extra text.",
+                        },
+                        {
+                            "role": "user",
+                            "content": 'Return JSON only: {"mutation_type":"tool_addition","description":"...","rationale":"...","proposed_changes":{"file_changes":[{"path":"tools/example.py","kind":"create","content":"..."}]},"risk_level":"low","expected_improvement":0.1}',
+                        },
                     ],
                     temperature=0.0,
                     max_tokens=1200,
                 )
-                retry_content = retry_response.get("choices", [{}])[0].get("message", {}).get("content", "")
+                retry_content = (
+                    retry_response.get("choices", [{}])[0].get("message", {}).get("content", "")
+                )
                 proposal = _try_parse(retry_content)
             except Exception:
                 proposal = None
@@ -380,7 +411,9 @@ async def propose_mutation(
                 denied = any(fc_path.startswith(d) for d in FILE_MUTATION_DENYLIST)
                 if denied:
                     continue
-                allowed = any(fc_path.startswith(a) or fc_path == a for a in FILE_MUTATION_ALLOWLIST)
+                allowed = any(
+                    fc_path.startswith(a) or fc_path == a for a in FILE_MUTATION_ALLOWLIST
+                )
                 if not allowed:
                     continue
                 valid_file_changes.append(fc)
@@ -395,7 +428,9 @@ async def propose_mutation(
             if not filtered:
                 return None
             # Block param-only proposals — they pollute the pipeline without real changes
-            print(f"[PROPOSER] Rejected param-only proposal (no file_changes): {list(filtered.keys())}")
+            print(
+                f"[PROPOSER] Rejected param-only proposal (no file_changes): {list(filtered.keys())}"
+            )
             return None
 
         try:
@@ -416,6 +451,7 @@ async def propose_mutation(
 
         try:
             from core.mutation_deduplicator import get_deduplicator
+
             dedup = get_deduplicator()
             dedup_proposal = {
                 "agent_name": agent_name,
@@ -431,7 +467,8 @@ async def propose_mutation(
 
         # Mission Governor alignment check (must run BEFORE returning proposal)
         try:
-            from core.mission_governor import is_mission_aligned, get_mission_pillar
+            from core.mission_governor import get_mission_pillar, is_mission_aligned
+
             if not is_mission_aligned(proposal):
                 desc = proposal.get("description", "")
                 print(f"[PROPOSER] Rejected non-aligned proposal: {desc[:80]}")
@@ -446,7 +483,9 @@ async def propose_mutation(
                         first_path = fc["path"]
                 if first_path:
                     proposal["mission_pillar"] = get_mission_pillar(first_path)
-            print(f"[PROPOSER] Accepted mission-aligned proposal: Pillar {proposal.get('mission_pillar')}")
+            print(
+                f"[PROPOSER] Accepted mission-aligned proposal: Pillar {proposal.get('mission_pillar')}"
+            )
         except Exception as exc:
             print(f"[PROPOSER] Mission alignment check error: {exc}")
 
@@ -454,6 +493,7 @@ async def propose_mutation(
 
     except Exception as exc:
         import traceback
+
         traceback.print_exc()
         print(f"[MUTATION PROPOSER] Fallback due to: {exc}")
         return None
@@ -470,6 +510,7 @@ class MutationProposer:
                 self.recent_proposals = self.recent_proposals[-RECENT_PROPOSALS_MAX:]
             try:
                 from core.mutation_deduplicator import get_deduplicator
+
                 get_deduplicator().record_proposed(proposal)
             except Exception:
                 pass

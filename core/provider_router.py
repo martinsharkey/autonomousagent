@@ -1,5 +1,6 @@
 from tools.ollama_adapter import OllamaAdapter
 
+
 class ProviderRouter:
     def __init__(self):
         self.ollama = OllamaAdapter()

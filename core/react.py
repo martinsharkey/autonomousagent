@@ -1,9 +1,10 @@
 """ReAct reasoning utilities for council agents."""
+
 from __future__ import annotations
 
+import json
 import re
-from typing import Dict, Any, Optional, Tuple
-
+from typing import Any, Dict, List, Optional, Tuple
 
 REACT_THINK_PATTERN = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
 REACT_ACTION_PATTERN = re.compile(r"<action>(.*?)</action>", re.DOTALL | re.IGNORECASE)
@@ -69,9 +70,12 @@ Evaluate this mutation. Then format your response:
 """
 
 
-def build_error_feedback(node: str, error: Exception, context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def build_error_feedback(
+    node: str, error: Exception, context: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
     """Create a structured error_feedback entry for AgentState."""
     import traceback
+
     tb_str = "".join(traceback.format_exception(type(error), error, error.__traceback__))
     return {
         "node": node,
@@ -82,13 +86,17 @@ def build_error_feedback(node: str, error: Exception, context: Optional[Dict[str
     }
 
 
-def build_self_correction_prompt(role_name: str, last_error: Dict[str, Any], reasoning_traces: List[str]) -> str:
+def build_self_correction_prompt(
+    role_name: str, last_error: Dict[str, Any], reasoning_traces: List[str]
+) -> str:
     """Build a self-correction prompt from the latest error feedback."""
     error_type = last_error.get("error_type", "Unknown")
     error_message = last_error.get("error_message", "Unknown error")
     context = last_error.get("context", {})
-    trace_history = "\n".join(reasoning_traces[-5:]) if reasoning_traces else "- no prior reasoning traces"
-    
+    trace_history = (
+        "\n".join(reasoning_traces[-5:]) if reasoning_traces else "- no prior reasoning traces"
+    )
+
     return f"""Council member: {role_name}
 
 PREVIOUS ATTEMPT FAILED

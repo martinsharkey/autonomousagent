@@ -24,10 +24,10 @@ FINANCIAL RULES:
 
 from __future__ import annotations
 
-import json
 import base64
+import json
 import os
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -183,6 +183,7 @@ SUCCESS CRITERIA:
 
 # ─── Challenge State Management ──────────────────────────────────────────────
 
+
 class ChallengeManager:
     """Manages autonomous challenge state and progress."""
 
@@ -211,10 +212,14 @@ class ChallengeManager:
         try:
             CHALLENGES_FILE.parent.mkdir(parents=True, exist_ok=True)
             with open(CHALLENGES_FILE, "w") as f:
-                json.dump({
-                    "challenges": self.challenges,
-                    "last_updated": datetime.now(timezone.utc).isoformat(),
-                }, f, indent=2)
+                json.dump(
+                    {
+                        "challenges": self.challenges,
+                        "last_updated": datetime.now(timezone.utc).isoformat(),
+                    },
+                    f,
+                    indent=2,
+                )
         except Exception:
             pass
 
@@ -237,8 +242,7 @@ class ChallengeManager:
                 # Check if prerequisites are met
                 requires = challenge.get("requires", [])
                 all_met = all(
-                    self.challenges.get(req, {}).get("status") == "completed"
-                    for req in requires
+                    self.challenges.get(req, {}).get("status") == "completed" for req in requires
                 )
                 if all_met:
                     challenge["status"] = "active"
@@ -348,9 +352,10 @@ def get_challenge_manager() -> ChallengeManager:
 
 # ─── Helper functions for the council to use ─────────────────────────────────
 
+
 def attempt_sms(message: str, method: str = "textbelt") -> Dict[str, Any]:
     """Helper: Attempt to send SMS to operator. Council should discover and call this.
-    
+
     This is a TEMPLATE — the council must fill in the actual API integration.
     The council can also create its own implementation if it finds better methods.
     """
@@ -384,7 +389,7 @@ def attempt_sms(message: str, method: str = "textbelt") -> Dict[str, Any]:
 
 def attempt_voice_call(message: str, method: str = "unknown") -> Dict[str, Any]:
     """Helper: Attempt voice call to operator. Council must implement.
-    
+
     The council must discover a free voice API and integrate it.
     """
     if not is_within_contact_window():

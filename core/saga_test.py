@@ -19,7 +19,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -99,7 +99,7 @@ def step_import_check(files: List[str]) -> Dict[str, Any]:
         try:
             spec = importlib.util.spec_from_file_location(rel, full_path)
             if spec and spec.loader:
-                module = importlib.util.module_from_spec(spec)
+                importlib.util.module_from_spec(spec)
                 # Don't actually execute - just verify it loads
                 # spec.loader.exec_module(module)  # Too risky for pre-flight
                 pass
@@ -141,7 +141,9 @@ def step_unit_tests(files: List[str]) -> Dict[str, Any]:
 
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "pytest"] + test_files + ["-v", "--tb=short", "-q", "--timeout=30"],
+            [sys.executable, "-m", "pytest"]
+            + test_files
+            + ["-v", "--tb=short", "-q", "--timeout=30"],
             capture_output=True,
             text=True,
             timeout=60,
@@ -230,7 +232,9 @@ def step_dependency_check(files: List[str]) -> Dict[str, Any]:
                         if mod in ("core", "tools", "governance", "tests"):
                             # Internal - check file exists
                             internal_path = PROJECT_ROOT / alias.name.replace(".", "/")
-                            if not (internal_path.exists() or Path(str(internal_path) + ".py").exists()):
+                            if not (
+                                internal_path.exists() or Path(str(internal_path) + ".py").exists()
+                            ):
                                 # Check if it's a package
                                 if not (internal_path / "__init__.py").exists():
                                     pass  # Not a hard failure for now
@@ -282,9 +286,11 @@ def run_saga(files: List[str]) -> Dict[str, Any]:
             return {
                 "passed": False,
                 "failed_step": step_name,
-                "error": result.get("errors", [result.get("error", "Unknown")])
-                if isinstance(result.get("errors"), list) and result.get("errors")
-                else result.get("error", "Step failed"),
+                "error": (
+                    result.get("errors", [result.get("error", "Unknown")])
+                    if isinstance(result.get("errors"), list) and result.get("errors")
+                    else result.get("error", "Step failed")
+                ),
                 "steps": results,
             }
 

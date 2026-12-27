@@ -6,11 +6,10 @@ config corruption) and attempts repairs. Logs all actions to the
 audit log for learning.
 """
 
-import os
-import json
-import sqlite3
 import hashlib
-from pathlib import Path
+import json
+import os
+import sqlite3
 from typing import Dict, List, Optional
 
 # Expected critical files
@@ -160,8 +159,8 @@ def self_heal() -> Dict:
         "issues_found": issues,
         "repairs_attempted": repairs,
         "healthy": len(issues["missing_files"]) == 0
-                  and len(issues["config_issues"]) == 0
-                  and len(issues["audit_issues"]) == 0,
+        and len(issues["config_issues"]) == 0
+        and len(issues["audit_issues"]) == 0,
     }
     # Log to audit log
     log_entry = f"SELF_HEAL|{json.dumps(result)}"

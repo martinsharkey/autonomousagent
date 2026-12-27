@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """State integrity checker and repair tool for durable local state."""
-import sqlite3
+import hashlib
 import json
 import os
-import hashlib
+import sqlite3
 from pathlib import Path
 
 # Paths to critical state files
@@ -18,6 +18,7 @@ CONFIG_PATHS = [
     Path("agent_config.json"),
 ]
 
+
 def compute_checksum(filepath):
     """Compute SHA256 checksum of a file."""
     sha256 = hashlib.sha256()
@@ -25,6 +26,7 @@ def compute_checksum(filepath):
         for chunk in iter(lambda: f.read(4096), b""):
             sha256.update(chunk)
     return sha256.hexdigest()
+
 
 def check_sqlite_integrity(db_path):
     """Run SQLite integrity check and return result."""
@@ -37,6 +39,7 @@ def check_sqlite_integrity(db_path):
         return result == "ok"
     except Exception as e:
         return False, str(e)
+
 
 def repair_sqlite(db_path):
     """Attempt to repair a corrupted SQLite database by dumping and recreating."""
@@ -60,6 +63,7 @@ def repair_sqlite(db_path):
     except Exception as e:
         return False, str(e)
 
+
 def validate_config_schema(config_path):
     """Validate config file schema (JSON or YAML)."""
     try:
@@ -72,6 +76,7 @@ def validate_config_schema(config_path):
             return True, None
         elif config_path.suffix in [".yaml", ".yml"]:
             import yaml
+
             with open(config_path) as f:
                 data = yaml.safe_load(f)
             if not isinstance(data, dict):
@@ -82,10 +87,11 @@ def validate_config_schema(config_path):
     except Exception as e:
         return False, str(e)
 
+
 def run_integrity_check():
     """Run full state integrity check and return report."""
     report = {"passed": [], "failed": [], "repaired": []}
-    
+
     # Check databases
     for db_path in DB_PATHS:
         if not db_path.exists():
@@ -102,7 +108,7 @@ def run_integrity_check():
                 report["repaired"].append(f"Database repaired: {db_path}")
             else:
                 report["failed"].append(f"Database repair failed: {db_path}")
-    
+
     # Check config files
     for cfg_path in CONFIG_PATHS:
         if not cfg_path.exists():
@@ -113,8 +119,9 @@ def run_integrity_check():
             report["passed"].append(f"Config schema OK: {cfg_path}")
         else:
             report["failed"].append(f"Config schema FAILED: {cfg_path} - {err}")
-    
+
     return report
+
 
 def main():
     report = run_integrity_check()
@@ -123,6 +130,7 @@ def main():
         print("State integrity issues found. Some repairs attempted.")
     else:
         print("All state integrity checks passed.")
+
 
 if __name__ == "__main__":
     main()
