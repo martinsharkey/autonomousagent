@@ -109,3 +109,13 @@ Requirements:
    - revised_code: complete corrected file content or unified diff patch
    - confidence: 0.0-1.0
 """
+
+
+# The graph routes on these words, so the agent has to be told them.
+ROUTING_INSTRUCTIONS = """
+## Finishing your turn
+End your reply with exactly one of these words, and do not mention the others:
+- CONSENSUS_REACHED: the task is complete. Put your result above this word.
+- EXECUTE_CODE: hand the task to the worker.
+- REVIEW_REQUIRED: ask the evaluator to check the work.
+"""

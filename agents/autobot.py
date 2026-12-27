@@ -12,7 +12,7 @@ from governance.consensus import ConsensusEngine
 from core.agent_context import inject_mission_context
 from core.memory import get_persistent_memory
 from core.temperature_selector import get_dynamic_temperature
-from core.react import extract_react_parts, build_react_system_prompt, build_react_voter_prompt, build_error_feedback
+from core.react import extract_react_parts, build_react_system_prompt, build_react_voter_prompt, build_error_feedback, ROUTING_INSTRUCTIONS
 
 MODEL_NAME = get_primary_model("autobot")
 FALLBACK_MODEL = get_fallback_model("autobot")
@@ -87,7 +87,7 @@ def autobot_node(state: AgentState):
             reasoning, action_text = extract_react_parts(content)
             
             trace = f"[autobot] {reasoning}" if reasoning else f"[autobot] {content[:200]}"
-            state["reasoning_traces"].append(trace)
+            state.setdefault("reasoning_traces", []).append(trace)
             
             try:
                 decision = json.loads(action_text)
@@ -101,7 +101,7 @@ def autobot_node(state: AgentState):
             
         except Exception as e:
             error_feedback = build_error_feedback("autobot", e, {"mutation_id": state.get("active_mutation_id")})
-            state["error_feedback"].append(error_feedback)
+            state.setdefault("error_feedback", []).append(error_feedback)
             print(f"[AUTOBOT] Vote failed: {e}")
             return {
                 "messages": [AIMessage(content=f"Autobot voting failed: {e}")],
@@ -151,11 +151,11 @@ def autobot_node(state: AgentState):
     else:
         # Use cloud router for general messages
         try:
-            response = _safe_run(_invoke_cloud([{"role": "system", "content": system_prompt}, *state["messages"]], "default"))
+            response = _safe_run(_invoke_cloud([{"role": "system", "content": system_prompt + ROUTING_INSTRUCTIONS}, *state["messages"]], "default"))
             content = response.content
             reasoning, _ = extract_react_parts(content)
             if reasoning:
-                state["reasoning_traces"].append(f"[autobot] {reasoning}")
+                state.setdefault("reasoning_traces", []).append(f"[autobot] {reasoning}")
             return {
                 "messages": [response],
                 "completed_nodes": ["autobot"],
@@ -163,7 +163,7 @@ def autobot_node(state: AgentState):
             }
         except Exception as e:
             error_feedback = build_error_feedback("autobot", e)
-            state["error_feedback"].append(error_feedback)
+            state.setdefault("error_feedback", []).append(error_feedback)
             print(f"[AUTOBOT] General response failed: {e}")
             return {
                 "messages": [AIMessage(content=f"Autobot error: {e}")],

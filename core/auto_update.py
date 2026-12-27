@@ -213,6 +213,10 @@ def pull_and_validate() -> Dict[str, Any]:
     This is the core function called after a mutation is promoted OR
     when checking for external updates.
     """
+    from core.git_guard import git_writes_allowed
+    if not git_writes_allowed():
+        return {"success": False, "action": "none", "error": "git writes disabled"}
+
     bg = BlueGreenState()
     old_commit = get_current_commit_full()
 

@@ -20,7 +20,7 @@ class TestDeterministicRouter:
         )
         
         result = deterministic_router(state)
-        assert result == "terminal_fallback"
+        assert result == "compensate"
     
     def test_ttl_circuit_breaker_above_5(self):
         """Test TTL circuit breaker triggers above 5 loops."""
@@ -33,7 +33,7 @@ class TestDeterministicRouter:
         )
         
         result = deterministic_router(state)
-        assert result == "terminal_fallback"
+        assert result == "compensate"
     
     def test_ttl_circuit_breaker_below_5(self):
         """Test TTL circuit breaker does not trigger below 5 loops."""
@@ -189,7 +189,7 @@ class TestDeterministicRouter:
         )
         
         result = deterministic_router(state)
-        assert result == "terminal_fallback"
+        assert result == "compensate"
     
     def test_multiple_messages_uses_last(self):
         """Test that router uses the last message for routing decision."""
@@ -253,7 +253,7 @@ class TestNodeWrapperFunctions:
     
     @patch('core.graph.check_duplicate_invocation')
     @patch('core.graph.autobot_node')
-    @patch('core.graph.capture_snapshot')
+    @patch('core.rollback.capture_snapshot')
     def test_autobot_with_cache_no_duplicate(self, mock_snapshot, mock_autobot, mock_check):
         """Test autobot_with_cache when no duplicate is detected."""
         mock_check.return_value = False
@@ -296,7 +296,7 @@ class TestNodeWrapperFunctions:
     
     @patch('core.graph.check_duplicate_invocation')
     @patch('core.graph.alpha_node')
-    @patch('core.graph.capture_snapshot')
+    @patch('core.rollback.capture_snapshot')
     def test_alpha_with_cache_no_duplicate(self, mock_snapshot, mock_alpha, mock_check):
         """Test alpha_with_cache when no duplicate is detected."""
         mock_check.return_value = False
@@ -338,7 +338,7 @@ class TestNodeWrapperFunctions:
     
     @patch('core.graph.check_duplicate_invocation')
     @patch('core.graph.beta_node')
-    @patch('core.graph.capture_snapshot')
+    @patch('core.rollback.capture_snapshot')
     def test_beta_with_cache_no_duplicate(self, mock_snapshot, mock_beta, mock_check):
         """Test beta_with_cache when no duplicate is detected."""
         mock_check.return_value = False

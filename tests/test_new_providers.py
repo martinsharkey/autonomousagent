@@ -22,7 +22,7 @@ with open("providers.yaml", "r", encoding="utf-8") as f:
     PROVIDERS = yaml.safe_load(f).get("providers", [])
 
 
-async def test_provider_direct(provider_name: str, model: str):
+async def check_provider_direct(provider_name: str, model: str):
     """Test a provider directly via its API."""
     provider_config = None
     for p in PROVIDERS:
@@ -89,7 +89,7 @@ async def main():
     results = []
     for target in test_targets:
         print(f"Testing {target['name']}...")
-        result = await test_provider_direct(target["name"], target["model"])
+        result = await check_provider_direct(target["name"], target["model"])
         results.append(result)
         status_icon = "yes" if result["status"] == "ok" else "no"
         detail = result.get("response", result.get("error", "unknown"))

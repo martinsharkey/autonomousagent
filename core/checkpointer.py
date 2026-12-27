@@ -62,3 +62,27 @@ _checkpointer = Checkpointer()
 
 def get_checkpointer() -> Checkpointer:
     return _checkpointer
+
+
+def make_checkpointer(db_path):
+    """SQLite LangGraph checkpointer usable from both sync and async code."""
+    import asyncio
+    import sqlite3
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    class _Saver(SqliteSaver):
+        async def aget_tuple(self, config):
+            return await asyncio.to_thread(self.get_tuple, config)
+
+        async def alist(self, config, **kwargs):
+            for item in await asyncio.to_thread(lambda: list(self.list(config, **kwargs))):
+                yield item
+
+        async def aput(self, *args):
+            return await asyncio.to_thread(self.put, *args)
+
+        async def aput_writes(self, *args):
+            return await asyncio.to_thread(self.put_writes, *args)
+
+    Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    return _Saver(conn=sqlite3.connect(str(db_path), check_same_thread=False))

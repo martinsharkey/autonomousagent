@@ -12,7 +12,7 @@ The human operator holds **supreme authority** over the Autonomous Agent Council
 ┌─────────────────────────────┐
 │   HUMAN OPERATOR (supreme)  │  Can veto anything. Final say always.
 ├─────────────────────────────┤
-│   Council Consensus (2/3)   │  Governs autonomous decisions within bounds
+│   Council Consensus (3/3)   │  Governs autonomous decisions within bounds
 ├─────────────────────────────┤
 │   Individual Agent          │  Proposes, evaluates, executes
 └─────────────────────────────┘

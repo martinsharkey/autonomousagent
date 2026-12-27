@@ -139,6 +139,9 @@ def _git_push_roadmap(mutation_id: str, status: str) -> None:
             capture_output=True,
             timeout=10,
         )
+        from core.git_guard import git_writes_allowed
+        if not git_writes_allowed():
+            return
         subprocess.run(
             ["git", "push", "origin", "main"],
             cwd=str(PROJECT_ROOT),

@@ -10,6 +10,7 @@ from models.mllm_registry import load_mllm
 from governance.decision_logger import DecisionLogger
 from core.operator_interface import OperatorInterface
 from governance.audit_log import log_event
+from core.git_guard import git_writes_allowed
 
 ROLLBACK_DIR = "rollback_states"
 SNAPSHOT_DIR = "rollback_snapshots"
@@ -54,7 +55,7 @@ def capture_snapshot(state: AgentState, node_name: str) -> str:
 
 
 def restore_snapshot(snapshot_file: str) -> bool:
-    if not os.path.exists(snapshot_file):
+    if not git_writes_allowed() or not os.path.exists(snapshot_file):
         return False
     try:
         subprocess.run(
@@ -250,7 +251,7 @@ def compensate_node(state: AgentState) -> Dict[str, Any]:
     codebase_hash = state.get("codebase_hash", "")
     rollback_reason = f"Loop exhaustion at {state['loop_count']}. Latest error: {state.get('last_error_trace', 'N/A')}"
     
-    if not restored:
+    if not restored and git_writes_allowed():
         try:
             subprocess.run(["git", "checkout", "main"], cwd=str(PROJECT_ROOT), check=True, capture_output=True)
             subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=str(PROJECT_ROOT), check=True, capture_output=True)

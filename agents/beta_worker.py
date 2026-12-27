@@ -88,7 +88,7 @@ def beta_node(state: AgentState):
             content = response.content
             reasoning, action_text = extract_react_parts(content)
             trace = f"[beta] SELF-CORRECTION: {reasoning}" if reasoning else f"[beta] SELF-CORRECTION: {content[:200]}"
-            state["reasoning_traces"].append(trace)
+            state.setdefault("reasoning_traces", []).append(trace)
             revised_code = None
             try:
                 decision = json.loads(action_text)
@@ -125,7 +125,7 @@ def beta_node(state: AgentState):
             reasoning, action_text = extract_react_parts(content)
             
             trace = f"[beta] {reasoning}" if reasoning else f"[beta] {content[:200]}"
-            state["reasoning_traces"].append(trace)
+            state.setdefault("reasoning_traces", []).append(trace)
             
             try:
                 decision = json.loads(action_text)
@@ -139,7 +139,7 @@ def beta_node(state: AgentState):
             
         except Exception as e:
             error_feedback = build_error_feedback("beta_worker", e, {"mutation_id": state.get("active_mutation_id")})
-            state["error_feedback"].append(error_feedback)
+            state.setdefault("error_feedback", []).append(error_feedback)
             print(f"[BETA] Vote failed: {e}")
             return {
                 "messages": [AIMessage(content=f"Beta evaluation failed: {e}")],
@@ -192,7 +192,7 @@ def beta_node(state: AgentState):
             content = response.content
             reasoning, _ = extract_react_parts(content)
             if reasoning:
-                state["reasoning_traces"].append(f"[beta] {reasoning}")
+                state.setdefault("reasoning_traces", []).append(f"[beta] {reasoning}")
             return {
                 "messages": [response],
                 "completed_nodes": ["beta_worker"],
@@ -200,7 +200,7 @@ def beta_node(state: AgentState):
             }
         except Exception as e:
             error_feedback = build_error_feedback("beta_worker", e)
-            state["error_feedback"].append(error_feedback)
+            state.setdefault("error_feedback", []).append(error_feedback)
             print(f"[BETA] General response failed: {e}")
             return {
                 "messages": [AIMessage(content=f"Beta error: {e}")],
