@@ -3,6 +3,43 @@
 # Only providers with API keys set will be active
 
 providers:
+  # Tiers: "strong" models plan, edit code and check results; "fast" models do the
+  # routine calls. A provider with no tier is used when the wanted tier has none active.
+  - name: zai
+    api_key_env: ZAI_API_KEY
+    base_url: https://api.z.ai/api/paas/v4
+    default_model: glm-5.3
+    weight: 10
+    path: chat/completions
+    tier: strong
+    notes: Paid. Z.ai flagship for coding and agent work
+
+  - name: openai
+    api_key_env: OPENAI_API_KEY
+    base_url: https://api.openai.com/v1
+    default_model: gpt-6-luna
+    weight: 10
+    path: chat/completions
+    tier: fast
+    notes: Paid. Low-cost tier of the GPT-6 series
+
+  # The same two models through one OpenRouter key instead. Uncomment to use;
+  # they are paid even though the openrouter entry below is a free model.
+  # - name: openrouter-glm
+  #   api_key_env: OPENROUTER_API_KEY
+  #   base_url: https://openrouter.ai/api/v1
+  #   default_model: z-ai/glm-5.3
+  #   weight: 10
+  #   path: chat/completions
+  #   tier: strong
+  # - name: openrouter-luna
+  #   api_key_env: OPENROUTER_API_KEY
+  #   base_url: https://openrouter.ai/api/v1
+  #   default_model: openai/gpt-6-luna
+  #   weight: 10
+  #   path: chat/completions
+  #   tier: fast
+
   # High-weight providers (prefer these)
   - name: openrouter
     api_key_env: OPENROUTER_API_KEY

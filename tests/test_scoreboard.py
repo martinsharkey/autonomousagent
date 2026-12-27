@@ -49,7 +49,7 @@ def hello_plan(text):
 async def test_scoreboard_scores_by_the_check_not_by_the_models_claim(tmp_path):
     tasks = [t for t in TASKS if t.id in ("create_file", "write_json")]
     with patch("core.planning.get_llm_router", return_value=scripted_model(hello_plan)):
-        report = await run_scoreboard(tasks=tasks, results_dir=tmp_path)
+        report = await run_scoreboard(tasks=tasks, results_dir=tmp_path, mode="upfront")
     by_id = {r["id"]: r for r in report["results"]}
     assert by_id["create_file"]["passed"] is True
     assert by_id["write_json"]["passed"] is False
@@ -64,7 +64,7 @@ async def test_scoreboard_survives_a_model_that_errors(tmp_path):
     tasks = [t for t in TASKS if t.id == "create_file"]
     router = type("Router", (), {"route_request": AsyncMock(side_effect=RuntimeError("no providers"))})()
     with patch("core.planning.get_llm_router", return_value=router):
-        report = await run_scoreboard(tasks=tasks, results_dir=tmp_path)
+        report = await run_scoreboard(tasks=tasks, results_dir=tmp_path, mode="upfront")
     assert report["score"] == 0.0
     assert "no providers" in report["results"][0]["error"]
 
@@ -73,5 +73,91 @@ async def test_scoreboard_skips_the_repository_test_gate(tmp_path):
     tasks = [t for t in TASKS if t.id == "create_file"]
     with patch("core.planning.get_llm_router", return_value=scripted_model(hello_plan)), \
          patch("core.planning.AgentPlanner._run_post_goal_tests") as gate:
-        await run_scoreboard(tasks=tasks, results_dir=tmp_path)
+        await run_scoreboard(tasks=tasks, results_dir=tmp_path, mode="upfront")
     gate.assert_not_called()
+
+
+# --- every task can be solved through the real tool interface -----------------
+
+def _act(**action):
+    return reply(f"<think>next</think><action>{json.dumps(action)}</action>")
+
+
+def _edit(text):
+    return {"tool": "editor", "input": text, "why": "step"}
+
+
+def _solutions(w):
+    """For each task, the steps a capable model would take. Later steps use what was read."""
+    import re
+
+    def total(seen):
+        return str(sum(int(n) for n in re.findall(r",(\d+)", seen)))
+
+    def whisper(seen):
+        return re.search(r"def whisper.*?lower\(\)", seen, re.S).group()
+
+    def codeword(seen):
+        return re.search(r"codeword is ([\w-]+)", seen).group(1)
+
+    def wrong_sum(seen):
+        return re.search(r"total = (a . b)", seen).group(1)
+
+    def retries(seen):
+        config = json.loads(re.search(r'\{"retries".*?\}', seen).group())
+        config["retries"] = 5
+        return json.dumps(config)
+
+    return {
+        "create_file": [lambda seen: _edit(f"CREATE {w}/hello.txt\nhello")],
+        "write_module": [lambda seen: _edit(
+            f"CREATE {w}/greet.py\ndef greet(name):\n    return f'Hello, {{name}}!'\n")],
+        "write_json": [lambda seen: _edit(f'CREATE {w}/settings.json\n{{"name": "council", "agents": 3}}')],
+        "two_files": [lambda seen: _edit(f"CREATE {w}/a.txt\n1"), lambda seen: _edit(f"CREATE {w}/b.txt\n2")],
+        "patch_text": [lambda seen: _edit(f"PATCH {w}/motto.txt\nslow\n---\nquick")],
+        "fix_bug": [
+            lambda seen: _edit(f"READ {w}/calc.py"),
+            lambda seen: _edit(f"PATCH {w}/calc.py\n{wrong_sum(seen)}\n---\na + b"),
+        ],
+        "add_function": [
+            lambda seen: _edit(f"READ {w}/textutils.py"),
+            lambda seen: _edit(
+                f"WRITE {w}/textutils.py\n{whisper(seen)}\n\n\n"
+                "def shout(text):\n    return text.upper() + '!'\n"),
+        ],
+        "update_json": [
+            lambda seen: _edit(f"READ {w}/config.json"),
+            lambda seen: _edit(f"WRITE {w}/config.json\n{retries(seen)}"),
+        ],
+        "find_codeword": [
+            lambda seen: _edit(f"READ {w}/notes.txt"),
+            lambda seen: _edit(f"CREATE {w}/answer.txt\n{codeword(seen)}"),
+        ],
+        "sum_column": [
+            lambda seen: _edit(f"READ {w}/sales.csv"),
+            lambda seen: _edit(f"CREATE {w}/total.txt\n{total(seen)}"),
+        ],
+    }
+
+
+async def test_every_task_is_solvable_step_by_step_through_the_editor(tmp_path):
+    import re
+
+    async def route(messages, **kwargs):
+        prompt = messages[-1]["content"]
+        if "Steps so far:" not in prompt:
+            return reply('{"verified": true, "confidence": 0.9, "reason": "ok"}')
+        folder = re.search(r"scoreboard/workspace/\w+", prompt).group()
+        seen = prompt.split("Steps so far:")[1].split("Reply exactly as:")[0]
+        steps = _solutions(folder)[folder.rsplit("/", 1)[1]]
+        taken = len(re.findall(r"^\d+\. editor:", seen, re.M))
+        if taken < len(steps):
+            return _act(**steps[taken](seen))
+        return _act(tool="finish", summary="done")
+
+    router = type("Router", (), {"route_request": AsyncMock(side_effect=route)})()
+    with patch("core.planning.get_llm_router", return_value=router):
+        report = await run_scoreboard(results_dir=tmp_path, mode="stepwise")
+    failed = [(r["id"], r["detail"], r["error"]) for r in report["results"] if not r["passed"]]
+    assert not failed, failed
+    assert report["score"] == 1.0 and report["false_claims"] == 0

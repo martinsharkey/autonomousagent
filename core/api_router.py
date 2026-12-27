@@ -382,8 +382,8 @@ class LLMProviderPool:
 
         return best
 
-    def _select_provider(self) -> Optional[Dict]:
-        """Select next provider using weighted round-robin."""
+    def _select_provider(self, tier: Optional[str] = None) -> Optional[Dict]:
+        """Select next provider using weighted round-robin, preferring the requested tier."""
 
         active = self._get_active_providers()
 
@@ -400,6 +400,11 @@ class LLMProviderPool:
                 return fallback
 
             return None
+
+        if tier:
+            preferred = [p for p in active if p.get("tier") == tier]
+            if preferred:
+                active = preferred
 
         # Weighted selection: repeat providers by weight
 
@@ -498,7 +503,11 @@ class LLMProviderPool:
         conn.close()
 
     async def route_request(
-        self, messages: list, max_tokens: Optional[int] = None, temperature: float = 0.7
+        self,
+        messages: list,
+        max_tokens: Optional[int] = None,
+        temperature: float = 0.7,
+        tier: str = "fast",
     ) -> Dict[str, Any]:
         """Route request through cloud providers with round-robin and failover."""
 
@@ -510,7 +519,7 @@ class LLMProviderPool:
 
         for attempt in range(max_retries):
 
-            provider = self._select_provider()
+            provider = self._select_provider(tier)
 
             if not provider:
 
@@ -847,10 +856,11 @@ class APIRouter(LLMProviderPool):
         provider: str = "google",
         max_tokens: Optional[int] = None,
         temperature: float = 0.7,
+        tier: str = "fast",
     ) -> Dict[str, Any]:
         """Route request (ignores provider parameter, uses round-robin)."""
 
-        return await super().route_request(messages, max_tokens, temperature)
+        return await super().route_request(messages, max_tokens, temperature, tier)
 
 
 # Global instance

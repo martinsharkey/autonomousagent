@@ -7,6 +7,7 @@ Enables agents to plan multi-step work, use tools, and execute code safely.
 """
 
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -19,6 +20,19 @@ from core.editor_tool import execute_editor_action
 from core.sandbox import execute_in_sandbox
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+TOOL_FORMATS = """Tool input formats:
+- editor: READ <path> | LIST <dir> | CREATE <path>, newline, file content | WRITE <path>, newline, file content | PATCH <path>, newline, old text, a line with ---, new text
+- shell_exec: a single shell command, not a description"""
+
+# How much of one step's result the model is shown when it chooses the next step
+MAX_OBSERVATION = 4000
+
+
+def stepwise_enabled() -> bool:
+    """Goals run one observed step at a time unless COUNCIL_PLAN_MODE=upfront."""
+    return os.getenv("COUNCIL_PLAN_MODE", "stepwise") != "upfront"
 
 
 # Prefixes core.sandbox uses to report failure
@@ -135,6 +149,7 @@ Respond exactly as:
                     {"role": "user", "content": prompt},
                 ],
                 temperature=self._get_temperature("planning"),
+                tier="strong",
             )
 
             content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
@@ -329,6 +344,138 @@ Respond exactly as:
             "test_result": test_result,
             "completed_at": datetime.utcnow().isoformat(),
         }
+
+    def _tool_names(self, config: Dict[str, Any]) -> List[str]:
+        tools = list(config.get("allowed_tools", []))
+        try:
+            from tools.auto_discovery import get_available_tool_names
+
+            tools = sorted(set(tools + get_available_tool_names()))
+        except Exception:
+            pass
+        return tools
+
+    @staticmethod
+    def _describe_step(number: int, step: Dict[str, Any], result: Dict[str, Any]) -> str:
+        """One line of history: what was run and what came back, readable by the model."""
+        output = result.get("error") or result.get("output") or ""
+        try:
+            parsed = json.loads(output)
+            if isinstance(parsed, dict) and isinstance(parsed.get("content"), str):
+                output = parsed["content"]
+        except (TypeError, ValueError):
+            pass
+        output = str(output)
+        if len(output) > MAX_OBSERVATION:
+            output = output[:MAX_OBSERVATION] + "\n[... cut ...]"
+        ran = str(step.get("input") or "")[:300]
+        return f"{number}. {step.get('tool')}: {ran}\n   result ({result.get('status')}):\n{output}"
+
+    async def _next_step(self, goal: str, tools: List[str], history: List[str]) -> Dict[str, Any]:
+        """Ask the model for the single next action, given everything seen so far."""
+        config = self.config_store.get_active_with_defaults(self.agent_name)
+        system_prompt = config.get("system_prompt", "")
+        so_far = "\n\n".join(history) if history else "None yet."
+        prompt = f"""{system_prompt}
+
+Goal: {goal}
+
+Available tools: {', '.join(tools)}
+{TOOL_FORMATS}
+
+Work one step at a time. You will be shown the result of each step before you choose the next.
+Read a file before you change it. If a step failed, use its result to correct course.
+
+Steps so far:
+{so_far}
+
+Reply exactly as:
+<think>
+[what the last result tells you, and what to do next]
+</think>
+<action>
+{{"tool": "tool_name", "input": "exact tool input", "why": "short reason"}}
+</action>
+When the goal is met, or cannot be met, reply instead with:
+<action>
+{{"tool": "finish", "summary": "what was done"}}
+</action>
+"""
+        try:
+            from core.react import extract_react_parts
+
+            response = await self.llm_router.route_request(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=self._get_temperature("planning"),
+                tier="strong",
+            )
+            content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
+            _reasoning, action_text = extract_react_parts(content.strip())
+            decision = json.loads(action_text.strip())
+        except Exception as e:
+            return {"error": f"{type(e).__name__}: {e}"}
+        if not isinstance(decision, dict) or not decision.get("tool"):
+            return {"error": "the action must be a JSON object that names a tool"}
+        return decision
+
+    async def run_goal(
+        self, goal: str, max_steps: int = 10, run_gate: bool = True
+    ) -> Dict[str, Any]:
+        """Pursue a goal one step at a time, showing the model each result before the next step.
+
+        Unlike create_plan + execute_plan, a failed step does not end the run: the model
+        sees the failure and can try something else.
+        """
+        config = self.config_store.get_active_with_defaults(self.agent_name)
+        tools = self._tool_names(config)
+        results: List[Dict[str, Any]] = []
+        history: List[str] = []
+        unusable = 0
+        status, summary, reason = "failed", None, "step limit reached"
+
+        while len(results) < max_steps:
+            decision = await self._next_step(goal, tools, history)
+            if "error" in decision:
+                unusable += 1
+                history.append(f"(your last reply could not be used: {decision['error']})")
+                if unusable >= 3:
+                    reason = f"model replies could not be used: {decision['error']}"
+                    break
+                continue
+            if decision["tool"] == "finish":
+                status, summary, reason = "completed", str(decision.get("summary", "")), None
+                break
+            step = {
+                "step": len(results) + 1,
+                "action": str(decision.get("why") or decision["tool"]),
+                "tool": decision["tool"],
+                "input": decision.get("input") or "",
+            }
+            result = await self.execute_step(step, {})
+            results.append(result)
+            history.append(self._describe_step(step["step"], step, result))
+
+        outcome: Dict[str, Any] = {
+            "mode": "stepwise",
+            "results": results,
+            "status": status,
+            "summary": summary,
+            "files_modified": self._get_modified_files(results),
+            "test_result": None,
+            "completed_at": datetime.utcnow().isoformat(),
+        }
+        if reason:
+            outcome["failed_reason"] = reason
+        if outcome["files_modified"] and run_gate:
+            outcome["test_result"] = self._run_post_goal_tests()
+            if outcome["test_result"] and not outcome["test_result"].get("passed"):
+                outcome["rollback"] = self._rollback_files(outcome["files_modified"])
+                outcome["status"] = "failed"
+                outcome["failed_reason"] = "post_goal_tests_failed"
+        return outcome
 
     def _get_modified_files(self, results: List[Dict[str, Any]]) -> List[str]:
         """Extract list of files modified during plan execution."""
@@ -536,6 +683,7 @@ Respond with JSON only:
                     {"role": "user", "content": verification_prompt},
                 ],
                 temperature=0.1,
+                tier="strong",
             )
             content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
             content = content.strip()

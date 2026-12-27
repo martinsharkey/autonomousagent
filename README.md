@@ -10,14 +10,20 @@ decide with a real model is not yet measured. Use the scoreboard below to measur
 ## How it works
 
 1. A goal arrives from you, from a GitHub issue, or from the agents themselves.
-2. An agent writes a plan. Each step names a tool and the exact input to run.
-3. The steps run. Editor steps read and change files; shell steps run in Docker.
+2. The agent works one step at a time. It picks a tool and its exact input, sees the
+   result, then chooses the next step. A failed step is shown to it so it can correct.
+3. Editor steps read and change files; shell steps run in Docker.
 4. If files changed, a test gate runs. A failing gate reverts those files.
 5. A second model call checks whether the goal was really met.
 
 Self-change follows the same shape. An agent proposes a change, all three agents must
 approve it, it is applied on its own branch, the test gate runs there, and only then is
 the branch pushed and opened as a pull request for you to merge.
+
+A proposal can add files or make small edits to existing ones. The agent may ask to
+read one file first, then send a patch that must match exactly one place in it. New
+Python files must arrive with a test, and the gate runs that test. Proposals are no
+longer filtered by keyword scores.
 
 ## Quick start
 
@@ -33,6 +39,10 @@ In `.env` set:
 - `HMAC_SECRET_KEY` to a long random value.
 - One model key, for example `GROQ_API_KEY` or `OPENROUTER_API_KEY`. Models and their
   order of preference are listed in `providers.yaml`.
+
+For better results set `ZAI_API_KEY` and `OPENAI_API_KEY`. Both are paid. GLM-5.3 is
+marked `strong` and does the planning, editing and checking; GPT-6 Luna is marked `fast`
+and does the routine calls. Any provider can be given a tier in `providers.yaml`.
 
 Then:
 
@@ -58,6 +68,9 @@ claimed success when the check failed. Results are saved in `scoreboard/results/
 Run it before and after any change to prompts, models or the loop. A change that does
 not move the score has not been shown to help.
 
+`python -m scoreboard.run --mode upfront` scores the older plan-everything-first loop,
+so you can see what working step by step is worth with your model.
+
 ## Switches
 
 All are off unless set in `.env`.
@@ -66,6 +79,9 @@ All are off unless set in `.env`.
 | --- | --- |
 | `COUNCIL_ALLOW_GIT_WRITES=1` | Agents may create branches, push them and open pull requests. Needs the `gh` CLI, signed in. |
 | `COUNCIL_PUSH_TO_MAIN=1` | Agents may also merge and push straight to `main`. Leave off unless you accept unreviewed changes. |
+| `COUNCIL_PLAN_MODE=upfront` | Plan every step before acting, as before. The default is step by step. |
+| `COUNCIL_REQUIRE_TESTS=0` | Allow proposals that add Python files without a test. |
+| `COUNCIL_SCOREBOARD_GATE=1` | A self-change must not lower the scoreboard score. Runs the scoreboard for every change, so it costs model calls. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Operator channel: status, approvals and stop. |
 | `SANDBOX_MODE=developer-unsafe` | Run shell steps without Docker. For local debugging only. |
 
@@ -85,6 +101,8 @@ and `/stop`, which halts all self-change and git writes until the daemon restart
   it wrote.
 - Agents cannot propose changes to git-ignored paths or to the files on the deny list
   in `core/mutation_safety_gate.py`.
+- Changes to the critical files listed there wait for your `/approve`, whatever the
+  autonomy level.
 - `secrets.vault` is encrypted but committed. Keep the master key long and random, and
   rotate the keys inside it if the repository is public.
 
@@ -104,12 +122,11 @@ and `/stop`, which halts all self-change and git writes until the daemon restart
 
 ## Known limits
 
-- An agent plans every step before it acts, so it cannot yet use what one step finds
-  to decide the next. The "needs reading" scoreboard tasks measure this.
-- Proposals are whole files. Agents can add files or replace them, not make small
-  edits inside large ones.
-- Proposals are still filtered by keyword scores for "mission alignment" and "quality",
-  which reward wording more than value.
-- Tracked run data (`trajectories/`, `agent_configs/`, `versions/`) grows with use.
+- How well the agents decide with a real model is unmeasured until you run the
+  scoreboard.
+- Working step by step costs one model call per step, up to ten steps a goal.
+- When proposing a change an agent can read one file first, not several.
+- Run data (`trajectories/`, `agent_configs/`, `versions/` and similar) is no longer
+  kept in git. It stays on the machine that produced it.
 
 The previous README is kept at `docs/README_2026-07.md`.
