@@ -1502,6 +1502,7 @@ class AutonomousAgentLoop:
             
 
             final_state = None
+            answer, gave_up = "", False
 
             async for chunk in app.astream(initial_state, config=config, stream_mode="updates"):
 
@@ -1509,14 +1510,30 @@ class AutonomousAgentLoop:
 
                     final_state = state_update
 
+                    if node_name == "compensate":
+
+                        gave_up = True
+
+                    for message in (state_update or {}).get("messages", []):
+
+                        answer = getattr(message, "content", None) or answer
+
             
 
-            if final_state and "voting_complete" in final_state.get("completed_nodes", []):
+            # Success needs a finished run AND an independent check of the answer.
+            succeeded = False
+            if not gave_up and "CONSENSUS_REACHED" in answer:
+                verification = await self.planner.verify_goal(
+                    exploration_goal_description,
+                    {"status": "completed", "results": [{
+                        "step": 1, "action": exploration_goal_description,
+                        "status": "completed", "output": answer}]},
+                )
+                succeeded = verification.get("verified", False)
 
-                reward = calculate_reward({"success_rate": 0.8, "speed_bonus": 0.2})
-
+            if succeeded:
+                reward = calculate_reward({"success_rate": 0.9, "speed_bonus": 0.3})
             else:
-
                 reward = calculate_reward({"success_rate": 0.4, "speed_bonus": 0.0})
 
             
@@ -1533,7 +1550,7 @@ class AutonomousAgentLoop:
 
                 "reward": reward,
 
-                "status": GoalStatus.COMPLETED.value if reward >= 0.7 else GoalStatus.FAILED.value,
+                "status": GoalStatus.COMPLETED.value if succeeded else GoalStatus.FAILED.value,
 
             }
 
@@ -1563,7 +1580,7 @@ class AutonomousAgentLoop:
 
                 goal_id,
 
-                GoalStatus.COMPLETED.value if reward >= 0.7 else GoalStatus.FAILED.value,
+                GoalStatus.COMPLETED.value if succeeded else GoalStatus.FAILED.value,
 
                 result_summary=f"Exploration by {self.agent_name}, Target: {target['type']}, Reward: {reward:.2f}",
 

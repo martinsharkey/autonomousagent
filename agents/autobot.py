@@ -12,7 +12,7 @@ from governance.consensus import ConsensusEngine
 from core.agent_context import inject_mission_context
 from core.memory import get_persistent_memory
 from core.temperature_selector import get_dynamic_temperature
-from core.react import extract_react_parts, build_react_system_prompt, build_react_voter_prompt, build_error_feedback
+from core.react import extract_react_parts, build_react_system_prompt, build_react_voter_prompt, build_error_feedback, ROUTING_INSTRUCTIONS
 
 MODEL_NAME = get_primary_model("autobot")
 FALLBACK_MODEL = get_fallback_model("autobot")
@@ -151,7 +151,7 @@ def autobot_node(state: AgentState):
     else:
         # Use cloud router for general messages
         try:
-            response = _safe_run(_invoke_cloud([{"role": "system", "content": system_prompt}, *state["messages"]], "default"))
+            response = _safe_run(_invoke_cloud([{"role": "system", "content": system_prompt + ROUTING_INSTRUCTIONS}, *state["messages"]], "default"))
             content = response.content
             reasoning, _ = extract_react_parts(content)
             if reasoning:

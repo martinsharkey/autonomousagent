@@ -118,3 +118,42 @@ def test_git_writes_are_off_unless_opted_in(monkeypatch):
     assert not git_writes_allowed()
     monkeypatch.setenv("COUNCIL_ALLOW_GIT_WRITES", "1")
     assert git_writes_allowed()
+
+
+async def explore(agent_reply, verified):
+    """Run one exploration through the real graph with a scripted model."""
+    from core.agent_loop import get_agent_loop
+    from core.planning import AgentPlanner
+    model = AsyncMock(return_value=reply(agent_reply))
+    verify = AsyncMock(return_value={"verified": verified, "confidence": 0.9, "reason": "r"})
+    loop = get_agent_loop("autobot", 1)
+    with patch("agents.autobot.llm_router.route_request", model), \
+         patch.object(AgentPlanner, "verify_goal", verify), \
+         patch.object(type(loop), "_has_unresolved_blockers", return_value=False), \
+         patch("core.agent_loop.send_council_message", AsyncMock()):
+        await loop._explore("test")
+    return loop.last_execution, model, verify
+
+
+async def test_verified_exploration_succeeds():
+    result, _, verify = await explore("Findings. CONSENSUS_REACHED", True)
+    assert result["status"] == "completed", result
+    assert "Findings." in str(verify.call_args)
+
+
+async def test_unverified_exploration_fails():
+    result, _, _ = await explore("Done. CONSENSUS_REACHED", False)
+    assert result["status"] == "failed"
+
+
+async def test_exploration_that_never_finishes_fails_unverified():
+    result, _, verify = await explore("still thinking", True)
+    assert result["status"] == "failed"
+    verify.assert_not_called()
+
+
+async def test_agent_is_told_how_to_finish():
+    _, model, _ = await explore("CONSENSUS_REACHED", True)
+    system = str(model.call_args.kwargs["messages"][0])
+    for keyword in ("CONSENSUS_REACHED", "EXECUTE_CODE", "REVIEW_REQUIRED"):
+        assert keyword in system
