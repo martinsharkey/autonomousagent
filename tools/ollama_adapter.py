@@ -1,5 +1,7 @@
+from typing import Any, Dict, Optional
+
 import requests
-from typing import Optional, Dict, Any
+
 
 class OllamaAdapter:
     def __init__(self, base_url: str = "http://localhost:11434"):
@@ -10,12 +12,8 @@ class OllamaAdapter:
         try:
             response = requests.post(
                 f"{self.base_url}/api/generate",
-                json={
-                    "model": model,
-                    "prompt": prompt,
-                    **kwargs
-                },
-                timeout=self.timeout
+                json={"model": model, "prompt": prompt, **kwargs},
+                timeout=self.timeout,
             )
             response.raise_for_status()
             return response.text

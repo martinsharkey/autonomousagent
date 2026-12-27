@@ -1,16 +1,16 @@
-from pathlib import Path
-from core.state import AgentState
-from typing import Dict, Any, List
-import os
-import shutil
 import json
+import os
 import subprocess
 from datetime import datetime, timezone
-from models.mllm_registry import load_mllm
-from governance.decision_logger import DecisionLogger
-from core.operator_interface import OperatorInterface
-from governance.audit_log import log_event
+from pathlib import Path
+from typing import Any, Dict
+
 from core.git_guard import git_writes_allowed
+from core.operator_interface import OperatorInterface
+from core.state import AgentState
+from governance.audit_log import log_event
+from governance.decision_logger import DecisionLogger
+from models.mllm_registry import load_mllm
 
 ROLLBACK_DIR = "rollback_states"
 SNAPSHOT_DIR = "rollback_snapshots"
@@ -69,40 +69,46 @@ def restore_snapshot(snapshot_file: str) -> bool:
         print(f"[ROLLBACK] Snapshot restore failed: {exc}")
         return False
 
+
 class RollbackSafetyAssessor:
     def __init__(self):
         self.decision_logger = DecisionLogger()
         self.operator_interface = OperatorInterface()
-    
-    async def assess_rollback_safety(self, current_version: str, target_version: str, 
-                                    current_state_schema: Dict, target_state_schema: Dict,
-                                    mutation_id: str = None) -> Dict[str, Any]:
+
+    async def assess_rollback_safety(
+        self,
+        current_version: str,
+        target_version: str,
+        current_state_schema: Dict,
+        target_state_schema: Dict,
+        mutation_id: str = None,
+    ) -> Dict[str, Any]:
         """Assess rollback safety using Qwen2.5-14B"""
-        
+
         rollback_model = load_mllm("Qwen2.5-14B-Instruct")
-        
+
         schema_delta = self._get_schema_delta(current_state_schema, target_state_schema)
-        
+
         prompt = f"""
         ROLLBACK SAFETY ASSESSMENT
-        
+
         CURRENT VERSION: {current_version}
         TARGET VERSION: {target_version}
-        
+
         CURRENT STATE SCHEMA:
         {json.dumps(list(current_state_schema.keys()), indent=2)}
-        
+
         TARGET VERSION SCHEMA:
         {json.dumps(list(target_state_schema.keys()), indent=2)}
-        
+
         SCHEMA CHANGES:
         {json.dumps(schema_delta, indent=2)}
-        
+
         Analyze:
         1. Will fields in current state be lost?
         2. Will new fields in target state cause undefined behavior?
         3. Are there dependencies on the current version's state?
-        
+
         Respond with JSON:
         {{
             "rollback_safe": boolean,
@@ -113,9 +119,9 @@ class RollbackSafetyAssessor:
             "operator_approval_required": boolean
         }}
         """
-        
+
         response = rollback_model.invoke([{"role": "user", "content": prompt}])
-        
+
         try:
             assessment = json.loads(response.content)
         except json.JSONDecodeError:
@@ -125,31 +131,32 @@ class RollbackSafetyAssessor:
                 "fields_lost": [],
                 "compatibility_issues": ["Failed to parse assessment"],
                 "recommended_actions": ["Manual review required"],
-                "operator_approval_required": True
+                "operator_approval_required": True,
             }
-        
+
         self.decision_logger.log(
             decision_type="ROLLBACK_SAFETY_CHECK",
             metadata={
                 "current_version": current_version,
                 "target_version": target_version,
-                "assessment": assessment
+                "assessment": assessment,
             },
             mutation_id=mutation_id,
-            model_used="Qwen2.5-14B-Instruct"
+            model_used="Qwen2.5-14B-Instruct",
         )
-        
+
         return assessment
-    
+
     def _get_schema_delta(self, current_schema: Dict, target_schema: Dict) -> Dict:
         current_keys = set(current_schema.keys())
         target_keys = set(target_schema.keys())
-        
+
         return {
             "fields_added": list(target_keys - current_keys),
             "fields_removed": list(current_keys - target_keys),
-            "fields_retained": list(current_keys & target_keys)
+            "fields_retained": list(current_keys & target_keys),
         }
+
 
 def create_checkpoint(state: AgentState, checkpoint_id: str = None):
     _ensure_rollback_dir()
@@ -164,20 +171,22 @@ def create_checkpoint(state: AgentState, checkpoint_id: str = None):
         "completed_nodes": state.get("completed_nodes", []),
         "codebase_hash": state.get("codebase_hash", ""),
         "message_count": len(state["messages"]),
-        "state_schema": list(state.keys())
+        "state_schema": list(state.keys()),
     }
 
     filename = f"{ROLLBACK_DIR}/checkpoint_{checkpoint_id}.json"
-    
+
     # Ensure directory exists before writing
     from pathlib import Path
+
     Path(ROLLBACK_DIR).mkdir(parents=True, exist_ok=True)
-    
+
     with open(filename, "w") as f:
         json.dump(checkpoint, f, indent=2)
 
     print(f"[ROLLBACK] Created checkpoint {checkpoint_id}")
     return checkpoint_id
+
 
 def rollback_to_checkpoint(state: AgentState, checkpoint_id: str) -> Dict[str, Any]:
     filename = f"{ROLLBACK_DIR}/checkpoint_{checkpoint_id}.json"
@@ -185,8 +194,13 @@ def rollback_to_checkpoint(state: AgentState, checkpoint_id: str) -> Dict[str, A
     if not os.path.exists(filename):
         print(f"[ROLLBACK] Checkpoint {checkpoint_id} not found")
         return {
-            "messages": [{"role": "system", "content": f"Rollback failed: checkpoint {checkpoint_id} not found"}],
-            "completed_nodes": state.get("completed_nodes", [])
+            "messages": [
+                {
+                    "role": "system",
+                    "content": f"Rollback failed: checkpoint {checkpoint_id} not found",
+                }
+            ],
+            "completed_nodes": state.get("completed_nodes", []),
         }
 
     with open(filename, "r") as f:
@@ -195,33 +209,39 @@ def rollback_to_checkpoint(state: AgentState, checkpoint_id: str) -> Dict[str, A
     print(f"[ROLLBACK] Rolling back to checkpoint {checkpoint_id}")
 
     return {
-        "messages": [{"role": "system", "content": f"Rolled back to checkpoint {checkpoint_id}. Retrying from stable state."}],
+        "messages": [
+            {
+                "role": "system",
+                "content": f"Rolled back to checkpoint {checkpoint_id}. Retrying from stable state.",
+            }
+        ],
         "loop_count": checkpoint["loop_count"],
         "completed_nodes": checkpoint["completed_nodes"],
-        "codebase_hash": checkpoint["codebase_hash"]
+        "codebase_hash": checkpoint["codebase_hash"],
     }
+
 
 def error_handler_node(state: AgentState) -> Dict[str, Any]:
     print(f"[ERROR HANDLER] Attempting recovery from error at loop {state['loop_count']}")
-    
+
     error_feedback = state.get("error_feedback") or []
     last_error = error_feedback[-1] if error_feedback else {}
     error_message = last_error.get("error_message", "Unknown error")
     error_type = last_error.get("error_type", "Unknown")
     traceback_text = last_error.get("traceback", "")
     originating_node = last_error.get("node", "unknown")
-    
+
     snapshot_file = state.get("last_snapshot")
     restored = False
     if snapshot_file and os.path.exists(snapshot_file):
         restored = restore_snapshot(snapshot_file)
-    
+
     recovery_message = (
         f"Self-diagnosis: {error_type} in {originating_node}. "
         f"Stack trace injected into error_feedback. "
         f"{'Snapshot restored.' if restored else 'No snapshot available; resetting state.'}"
     )
-    
+
     return {
         "messages": [{"role": "system", "content": recovery_message}],
         "completed_nodes": state.get("completed_nodes", []),
@@ -232,8 +252,10 @@ def error_handler_node(state: AgentState) -> Dict[str, Any]:
 
 
 def compensate_node(state: AgentState) -> Dict[str, Any]:
-    print(f"[SAGA COMPENSATE] Loop exhaustion at {state['loop_count']}. Performing atomic rollback.")
-    
+    print(
+        f"[SAGA COMPENSATE] Loop exhaustion at {state['loop_count']}. Performing atomic rollback."
+    )
+
     saga_transactions = state.get("saga_transactions", [])
     restored = False
     for transaction in reversed(saga_transactions):
@@ -242,22 +264,29 @@ def compensate_node(state: AgentState) -> Dict[str, Any]:
             restored = restore_snapshot(snapshot_file)
             if restored:
                 break
-    
+
     if not restored:
         snapshot_file = state.get("last_snapshot")
         if snapshot_file and os.path.exists(snapshot_file):
             restored = restore_snapshot(snapshot_file)
-    
+
     codebase_hash = state.get("codebase_hash", "")
     rollback_reason = f"Loop exhaustion at {state['loop_count']}. Latest error: {state.get('last_error_trace', 'N/A')}"
-    
+
     if not restored and git_writes_allowed():
         try:
-            subprocess.run(["git", "checkout", "main"], cwd=str(PROJECT_ROOT), check=True, capture_output=True)
-            subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=str(PROJECT_ROOT), check=True, capture_output=True)
+            subprocess.run(
+                ["git", "checkout", "main"], cwd=str(PROJECT_ROOT), check=True, capture_output=True
+            )
+            subprocess.run(
+                ["git", "reset", "--hard", "HEAD"],
+                cwd=str(PROJECT_ROOT),
+                check=True,
+                capture_output=True,
+            )
         except Exception:
             pass
-    
+
     log_event(
         "saga_compensate",
         "system",
@@ -270,9 +299,11 @@ def compensate_node(state: AgentState) -> Dict[str, Any]:
             "reason": rollback_reason,
         },
     )
-    
+
     return {
-        "messages": [{"role": "system", "content": f"SAGA atomic rollback complete. {rollback_reason}"}],
+        "messages": [
+            {"role": "system", "content": f"SAGA atomic rollback complete. {rollback_reason}"}
+        ],
         "completed_nodes": state.get("completed_nodes", []),
         "codebase_hash": codebase_hash,
         "rollback_pending": False,

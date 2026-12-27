@@ -1,9 +1,9 @@
 import json
 import os
 from datetime import datetime
-from collections import defaultdict
 
 ERROR_LOG_PATH = "error_learner_log.json"
+
 
 class ErrorLearner:
     def __init__(self):
@@ -25,7 +25,7 @@ class ErrorLearner:
             "tool": tool_name,
             "error_type": error_type,
             "error_message": error_message,
-            "context": context
+            "context": context,
         }
         self.log["errors"].append(entry)
         self._update_patterns(tool_name, error_type)
@@ -50,19 +50,27 @@ class ErrorLearner:
             "parsing": f"Review input format or response structure for {tool_name}",
             "missing_dependency": f"Install required library or module for {tool_name}",
         }
-        return suggestions_map.get(error_type, f"Review {tool_name} implementation for {error_type}")
+        return suggestions_map.get(
+            error_type, f"Review {tool_name} implementation for {error_type}"
+        )
 
     def get_analysis(self):
         if not self.log["errors"]:
             return {"status": "no_errors", "summary": "No errors recorded yet."}
         total = len(self.log["errors"])
-        top_patterns = sorted(self.log["patterns"].items(), key=lambda x: x[1]["count"], reverse=True)[:5]
+        top_patterns = sorted(
+            self.log["patterns"].items(), key=lambda x: x[1]["count"], reverse=True
+        )[:5]
         summary = {
             "total_errors": total,
             "top_patterns": [
-                {"pattern": p, "count": d["count"], "suggestion": d["suggestions"][-1] if d["suggestions"] else ""}
+                {
+                    "pattern": p,
+                    "count": d["count"],
+                    "suggestion": d["suggestions"][-1] if d["suggestions"] else "",
+                }
                 for p, d in top_patterns
-            ]
+            ],
         }
         return summary
 
@@ -72,21 +80,27 @@ class ErrorLearner:
             return []
         fixes = []
         for pattern in analysis.get("top_patterns", []):
-            fixes.append({
-                "pattern": pattern["pattern"],
-                "count": pattern["count"],
-                "suggestion": pattern["suggestion"]
-            })
+            fixes.append(
+                {
+                    "pattern": pattern["pattern"],
+                    "count": pattern["count"],
+                    "suggestion": pattern["suggestion"],
+                }
+            )
         return fixes
+
 
 # Singleton instance
 error_learner = ErrorLearner()
 
+
 def record_error(tool_name, error_type, error_message, context=""):
     return error_learner.record_error(tool_name, error_type, error_message, context)
 
+
 def get_error_analysis():
     return error_learner.get_analysis()
+
 
 def suggest_fixes():
     return error_learner.suggest_fixes()

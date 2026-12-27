@@ -1,8 +1,9 @@
-import os
-import json
 import hashlib
+import json
+import os
 from datetime import datetime
 from pathlib import Path
+
 
 class StateCheckpointManager:
     def __init__(self, checkpoint_dir="checkpoints"):
@@ -26,7 +27,7 @@ class StateCheckpointManager:
             "state": state_data,
             "metadata": metadata or {},
             "timestamp": timestamp,
-            "checkpoint_id": checkpoint_id
+            "checkpoint_id": checkpoint_id,
         }
 
         with open(checkpoint_path, "w") as f:
@@ -59,12 +60,14 @@ class StateCheckpointManager:
             try:
                 with open(file, "r") as f:
                     checkpoint_data = json.load(f)
-                checkpoints.append({
-                    "path": str(file),
-                    "timestamp": checkpoint_data["timestamp"],
-                    "checkpoint_id": checkpoint_data["checkpoint_id"],
-                    "metadata": checkpoint_data.get("metadata", {})
-                })
+                checkpoints.append(
+                    {
+                        "path": str(file),
+                        "timestamp": checkpoint_data["timestamp"],
+                        "checkpoint_id": checkpoint_data["checkpoint_id"],
+                        "metadata": checkpoint_data.get("metadata", {}),
+                    }
+                )
             except Exception:
                 continue
         return sorted(checkpoints, key=lambda x: x["timestamp"], reverse=True)

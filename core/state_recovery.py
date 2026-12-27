@@ -1,15 +1,16 @@
-import json
-import hmac
 import hashlib
+import hmac
+import json
 import logging
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
 CHECKPOINT_DIR = Path("checkpoints")
 CHECKPOINT_FILE = CHECKPOINT_DIR / "agent_state.json"
 HMAC_KEY = b"agent-state-recovery-key"  # In production, load from secure config
+
 
 def verify_checkpoint_integrity() -> bool:
     """Verify the checkpoint file exists, has valid JSON, correct HMAC, and expected schema."""
@@ -27,7 +28,9 @@ def verify_checkpoint_integrity() -> bool:
     if stored_hmac is None:
         logger.error("Checkpoint missing HMAC.")
         return False
-    computed_hmac = hmac.new(HMAC_KEY, json.dumps(data, sort_keys=True).encode(), hashlib.sha256).hexdigest()
+    computed_hmac = hmac.new(
+        HMAC_KEY, json.dumps(data, sort_keys=True).encode(), hashlib.sha256
+    ).hexdigest()
     if not hmac.compare_digest(stored_hmac, computed_hmac):
         logger.error("Checkpoint HMAC mismatch.")
         return False
@@ -37,12 +40,14 @@ def verify_checkpoint_integrity() -> bool:
         return False
     # Verify timestamp freshness (within 24 hours)
     import time
+
     ts = data.get("timestamp", 0)
     if time.time() - ts > 86400:
         logger.warning("Checkpoint is older than 24 hours.")
         # Still valid, but warn
     logger.info("Checkpoint integrity verified.")
     return True
+
 
 def recover_from_checkpoint() -> Optional[Dict[str, Any]]:
     """Load and return the checkpoint state if valid, else None."""
@@ -58,13 +63,17 @@ def recover_from_checkpoint() -> Optional[Dict[str, Any]]:
         logger.error(f"Recovery failed: {e}")
         return None
 
+
 def save_checkpoint(state: Dict[str, Any]) -> bool:
     """Save state with HMAC and schema version."""
     CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     import time
+
     state["timestamp"] = time.time()
     state["schema_version"] = 1
-    hmac_val = hmac.new(HMAC_KEY, json.dumps(state, sort_keys=True).encode(), hashlib.sha256).hexdigest()
+    hmac_val = hmac.new(
+        HMAC_KEY, json.dumps(state, sort_keys=True).encode(), hashlib.sha256
+    ).hexdigest()
     state["hmac"] = hmac_val
     try:
         with open(CHECKPOINT_FILE, "w") as f:

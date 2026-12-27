@@ -9,12 +9,13 @@ import hashlib
 import json
 import sqlite3
 import time
-from pathlib import Path
 from difflib import SequenceMatcher
+from pathlib import Path
 
-CACHE_DB = Path(__file__).parent.parent / 'data' / 'request_cache.db'
+CACHE_DB = Path(__file__).parent.parent / "data" / "request_cache.db"
 DEFAULT_TTL = 3600  # 1 hour
 SIMILARITY_THRESHOLD = 0.95
+
 
 class RequestCache:
     def __init__(self, db_path: str = str(CACHE_DB), ttl: int = DEFAULT_TTL):
@@ -25,7 +26,8 @@ class RequestCache:
 
     def _init_db(self):
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute('''
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS cache (
                     key TEXT PRIMARY KEY,
                     prompt TEXT,
@@ -34,16 +36,19 @@ class RequestCache:
                     response TEXT,
                     created_at REAL
                 )
-            ''')
+            """
+            )
             conn.commit()
 
     def _normalize_prompt(self, prompt: str) -> str:
         """Normalize whitespace and lower-case for better matching."""
-        return ' '.join(prompt.split()).lower()
+        return " ".join(prompt.split()).lower()
 
     def _hash_key(self, prompt: str, model: str, params: dict) -> str:
         normalized = self._normalize_prompt(prompt)
-        payload = json.dumps({'prompt': normalized, 'model': model, 'params': params}, sort_keys=True)
+        payload = json.dumps(
+            {"prompt": normalized, "model": model, "params": params}, sort_keys=True
+        )
         return hashlib.sha256(payload.encode()).hexdigest()
 
     def get(self, prompt: str, model: str, params: dict = None) -> str | None:
@@ -54,19 +59,21 @@ class RequestCache:
         with sqlite3.connect(self.db_path) as conn:
             # Exact match
             row = conn.execute(
-                'SELECT response, created_at FROM cache WHERE key = ?', (key,)
+                "SELECT response, created_at FROM cache WHERE key = ?", (key,)
             ).fetchone()
             if row and (now - row[1]) < self.ttl:
                 return row[0]
 
             # Semantic similarity scan (limit to recent entries for performance)
             rows = conn.execute(
-                'SELECT prompt, response, created_at FROM cache WHERE model = ? AND created_at > ?',
-                (model, now - self.ttl)
+                "SELECT prompt, response, created_at FROM cache WHERE model = ? AND created_at > ?",
+                (model, now - self.ttl),
             ).fetchall()
             normalized_target = self._normalize_prompt(prompt)
             for cached_prompt, response, created_at in rows:
-                similarity = SequenceMatcher(None, normalized_target, self._normalize_prompt(cached_prompt)).ratio()
+                similarity = SequenceMatcher(
+                    None, normalized_target, self._normalize_prompt(cached_prompt)
+                ).ratio()
                 if similarity >= SIMILARITY_THRESHOLD:
                     return response
         return None
@@ -77,9 +84,16 @@ class RequestCache:
         key = self._hash_key(prompt, model, params)
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
-                '''INSERT OR REPLACE INTO cache (key, prompt, model, params, response, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)''',
-                (key, self._normalize_prompt(prompt), model, json.dumps(params), response, time.time())
+                """INSERT OR REPLACE INTO cache (key, prompt, model, params, response, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    key,
+                    self._normalize_prompt(prompt),
+                    model,
+                    json.dumps(params),
+                    response,
+                    time.time(),
+                ),
             )
             conn.commit()
 
@@ -87,11 +101,14 @@ class RequestCache:
         """Remove entries older than TTL."""
         cutoff = time.time() - self.ttl
         with sqlite3.connect(self.db_path) as conn:
-            conn.execute('DELETE FROM cache WHERE created_at < ?', (cutoff,))
+            conn.execute("DELETE FROM cache WHERE created_at < ?", (cutoff,))
             conn.commit()
+
 
 # Singleton for easy import
 _cache = None
+
+
 def get_cache() -> RequestCache:
     global _cache
     if _cache is None:

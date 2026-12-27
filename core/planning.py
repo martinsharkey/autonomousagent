@@ -6,47 +6,27 @@ Enables agents to plan multi-step work, use tools, and execute code safely.
 
 """
 
-
-
 import json
 import subprocess
 import sys
-
-from typing import Dict, Any, List, Optional
-
 from datetime import datetime
-
 from pathlib import Path
-
-from langchain_core.messages import HumanMessage, AIMessage
-
-from core.models import get_primary_model
+from typing import Any, Dict, List, Optional
 
 from core.agent_config import get_config_store
-
+from core.api_router import _provider_temperature, get_llm_router
+from core.editor_tool import execute_editor_action
 from core.sandbox import execute_in_sandbox
 
-from core.editor_tool import execute_editor_action
-
-from tools.mcp_registry import get_registered_tools
-
-from core.api_router import get_llm_router, _provider_temperature
-
-
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-
-
 
 
 # Prefixes core.sandbox uses to report failure
 SANDBOX_ERRORS = ("ERROR:", "Command failed", "Command timed out", "Sandbox execution error")
 
+
 class AgentPlanner:
-
     """Enables agents to create structured plans for multi-step work."""
-
-    
 
     def __init__(self, agent_name: str):
 
@@ -55,8 +35,6 @@ class AgentPlanner:
         self.config_store = get_config_store()
 
         self.llm_router = get_llm_router()
-
-    
 
     def _get_temperature(self, context: str = "planning") -> float:
 
@@ -68,15 +46,10 @@ class AgentPlanner:
 
             return 0.2
 
-    
-
     async def create_plan(self, goal: str) -> Dict[str, Any]:
-
         """Create a structured plan for a goal."""
 
         config = self.config_store.get_active_with_defaults(self.agent_name)
-
-        
 
         system_prompt = config.get("system_prompt", "")
 
@@ -85,6 +58,7 @@ class AgentPlanner:
         # Merge dynamically-registered tools into available list
         try:
             from tools.auto_discovery import get_available_tool_names
+
             registered_tools = get_available_tool_names()
             all_tools = sorted(set(available_tools + registered_tools))
         except Exception:
@@ -151,24 +125,16 @@ Respond exactly as:
 
 """
 
-        
-
         try:
 
             from core.react import extract_react_parts
 
             response = await self.llm_router.route_request(
-
                 messages=[
-
                     {"role": "system", "content": system_prompt},
-
                     {"role": "user", "content": prompt},
-
                 ],
-
                 temperature=self._get_temperature("planning"),
-
             )
 
             content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
@@ -190,13 +156,9 @@ Respond exactly as:
             if not action_text:
 
                 return {
-
                     "goal": goal,
-
                     "error": "Failed to create plan: empty LLM response",
-
-                    "status": "failed"
-
+                    "status": "failed",
                 }
 
             try:
@@ -206,44 +168,23 @@ Respond exactly as:
             except Exception as e:
 
                 return {
-
                     "goal": goal,
-
                     "error": f"Failed to create plan: {str(e)}",
-
-                    "status": "failed"
-
+                    "status": "failed",
                 }
 
-
             return {
-
                 "goal": goal,
-
                 "plan": plan,
-
                 "created_at": datetime.utcnow().isoformat(),
-
-                "status": "created"
-
+                "status": "created",
             }
 
         except Exception as e:
 
-            return {
-
-                "goal": goal,
-
-                "error": f"Failed to create plan: {str(e)}",
-
-                "status": "failed"
-
-            }
-
-    
+            return {"goal": goal, "error": f"Failed to create plan: {str(e)}", "status": "failed"}
 
     async def execute_step(self, step: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
-
         """Execute a single step from a plan."""
 
         action = step.get("action", "")
@@ -254,21 +195,12 @@ Respond exactly as:
         if isinstance(tool_input, (dict, list)):
             tool_input = json.dumps(tool_input)
 
-        
-
         result = {
-
             "step": step.get("step"),
-
             "action": action,
-
             "tool": tool_name,
-
-            "status": "pending"
-
+            "status": "pending",
         }
-
-        
 
         try:
 
@@ -298,6 +230,7 @@ Respond exactly as:
 
                 # Try dispatching to any dynamically registered tool
                 from tools.mcp_registry import _tool_registry
+
                 if tool_name in _tool_registry:
                     tool_func = _tool_registry[tool_name]
                     try:
@@ -317,20 +250,12 @@ Respond exactly as:
 
                 config = self.config_store.get_active(self.agent_name)
 
-                
-
                 response = await self.llm_router.route_request(
-
                     messages=[
-
                         {"role": "system", "content": config.get("system_prompt", "")},
-
-                        {"role": "user", "content": action}
-
+                        {"role": "user", "content": action},
                     ],
-
                     temperature=self._get_temperature("execution"),
-
                 )
 
                 content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
@@ -338,8 +263,6 @@ Respond exactly as:
                 result["output"] = content
 
                 result["status"] = "completed"
-
-        
 
         except Exception as e:
 
@@ -349,21 +272,14 @@ Respond exactly as:
 
             result["status"] = "failed"
 
-        
-
         return result
 
-    
-
     async def execute_plan(self, plan: Dict[str, Any]) -> Dict[str, Any]:
-
         """Execute all steps in a plan."""
 
         if plan.get("status") != "created":
 
             return {"error": "Plan not ready for execution"}
-
-        
 
         steps = plan.get("plan", {}).get("steps", [])
 
@@ -371,31 +287,20 @@ Respond exactly as:
 
         context = {}
 
-        
-
         for step in steps:
 
             result = await self.execute_step(step, context)
 
             results.append(result)
 
-            
-
             if result["status"] == "failed":
 
                 return {
-
                     "plan": plan,
-
                     "results": results,
-
                     "status": "failed",
-
-                    "failed_at_step": step.get("step")
-
+                    "failed_at_step": step.get("step"),
                 }
-
-        
 
         # Run tests if any steps modified files
         files_modified = self._get_modified_files(results)
@@ -413,7 +318,7 @@ Respond exactly as:
                     "test_result": test_result,
                     "files_modified": files_modified,
                     "rollback": rollback_result,
-                    "completed_at": datetime.utcnow().isoformat()
+                    "completed_at": datetime.utcnow().isoformat(),
                 }
 
         return {
@@ -422,7 +327,7 @@ Respond exactly as:
             "status": "completed",
             "files_modified": files_modified,
             "test_result": test_result,
-            "completed_at": datetime.utcnow().isoformat()
+            "completed_at": datetime.utcnow().isoformat(),
         }
 
     def _get_modified_files(self, results: List[Dict[str, Any]]) -> List[str]:
@@ -440,7 +345,7 @@ Respond exactly as:
 
     def _rollback_files(self, files: List[str]) -> Dict[str, Any]:
         """Git-checkout modified files to revert broken changes.
-        
+
         This is the safety net: if the council writes code that breaks tests,
         we immediately revert those specific files to their last-known-good state.
         """
@@ -450,7 +355,9 @@ Respond exactly as:
             try:
                 result = subprocess.run(
                     ["git", "checkout", "HEAD", "--", filepath],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                     cwd=str(PROJECT_ROOT),
                 )
                 if result.returncode == 0:
@@ -465,7 +372,7 @@ Respond exactly as:
                         failed.append(filepath)
             except Exception as e:
                 failed.append(f"{filepath}: {e}")
-        
+
         print(f"  [ROLLBACK] Reverted {len(reverted)} files, {len(failed)} failed")
         return {
             "reverted": reverted,
@@ -475,7 +382,7 @@ Respond exactly as:
 
     def _run_post_goal_tests(self) -> Optional[Dict[str, Any]]:
         """Run test suite after goal execution to catch breakages.
-        
+
         Strategy (fast-fail):
         1. Smoke imports first (2-5s) — catches syntax/import errors immediately
         2. Core integration tests — validates behavior
@@ -483,14 +390,19 @@ Respond exactly as:
         """
         all_output = []
         all_errors = []
-        
+
         # Phase 1: Smoke import test (FAST — catches 90% of council breakages)
         try:
             smoke = subprocess.run(
                 [
-                    sys.executable, "-m", "pytest",
+                    sys.executable,
+                    "-m",
+                    "pytest",
                     "tests/test_smoke_imports.py",
-                    "-x", "--tb=short", "-q", "--timeout=30",
+                    "-x",
+                    "--tb=short",
+                    "-q",
+                    "--timeout=30",
                 ],
                 capture_output=True,
                 text=True,
@@ -506,20 +418,31 @@ Respond exactly as:
                 }
             all_output.append(smoke.stdout[-500:] if smoke.stdout else "")
         except subprocess.TimeoutExpired:
-            return {"passed": False, "phase": "smoke_imports", "output": "", "errors": "Smoke test timed out"}
+            return {
+                "passed": False,
+                "phase": "smoke_imports",
+                "output": "",
+                "errors": "Smoke test timed out",
+            }
         except Exception as e:
             all_errors.append(f"Smoke phase skipped: {e}")
-        
+
         # Phase 2: Integration + state tests
         try:
             result = subprocess.run(
                 [
-                    sys.executable, "-m", "pytest",
+                    sys.executable,
+                    "-m",
+                    "pytest",
                     "tests/test_integration.py",
                     "tests/test_state.py",
                     "tests/test_tool_wiring_integration.py",
-                    "-m", "not live",
-                    "-x", "--tb=short", "-q", "--timeout=60",
+                    "-m",
+                    "not live",
+                    "-x",
+                    "--tb=short",
+                    "-q",
+                    "--timeout=60",
                 ],
                 capture_output=True,
                 text=True,
@@ -536,10 +459,15 @@ Respond exactly as:
                     "errors": "\n".join(all_errors),
                 }
         except subprocess.TimeoutExpired:
-            return {"passed": False, "phase": "integration", "output": "", "errors": "Integration tests timed out"}
+            return {
+                "passed": False,
+                "phase": "integration",
+                "output": "",
+                "errors": "Integration tests timed out",
+            }
         except Exception as e:
             all_errors.append(f"Integration phase skipped: {e}")
-        
+
         return {
             "passed": True,
             "output": "\n".join(all_output)[-2000:],
@@ -562,7 +490,7 @@ Respond exactly as:
             return {
                 "verified": False,
                 "confidence": 0.9,
-                "reason": f"Execution failed: {execution_result.get('failed_reason', execution_result.get('status'))}"
+                "reason": f"Execution failed: {execution_result.get('failed_reason', execution_result.get('status'))}",
             }
 
         # Build a summary of what was done
@@ -571,7 +499,9 @@ Respond exactly as:
             output = r.get("output", "")
             if len(output) > 500:
                 output = output[:500] + "..."
-            steps_summary.append(f"Step {r.get('step')}: {r.get('action', '')[:100]} → {r.get('status')} | Output: {output[:200]}")
+            steps_summary.append(
+                f"Step {r.get('step')}: {r.get('action', '')[:100]} → {r.get('status')} | Output: {output[:200]}"
+            )
 
         files_modified = execution_result.get("files_modified", [])
         test_result = execution_result.get("test_result")
@@ -599,7 +529,10 @@ Respond with JSON only:
         try:
             response = await self.llm_router.route_request(
                 messages=[
-                    {"role": "system", "content": "You are a goal verification agent. Be strict — only verify goals that show evidence of real completion."},
+                    {
+                        "role": "system",
+                        "content": "You are a goal verification agent. Be strict — only verify goals that show evidence of real completion.",
+                    },
                     {"role": "user", "content": verification_prompt},
                 ],
                 temperature=0.1,
@@ -623,13 +556,11 @@ Respond with JSON only:
             return {
                 "verified": False,
                 "confidence": 0.3,
-                "reason": f"Verification failed: {str(e)}"
+                "reason": f"Verification failed: {str(e)}",
             }
 
 
-
 def get_available_tools_for_agent(agent_name: str) -> List[str]:
-
     """Get list of tools available to an agent based on config."""
 
     config_store = get_config_store()
@@ -643,4 +574,3 @@ def get_available_tools_for_agent(agent_name: str) -> List[str]:
     except Exception:
 
         return []
-

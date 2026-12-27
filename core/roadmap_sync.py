@@ -7,11 +7,10 @@ to the same git repo, making the roadmap the shared source of truth.
 Called from evolution.py _save_mutation() after every status change.
 """
 
-import os
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any
+from typing import Any, Dict
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ROADMAP_FILE = PROJECT_ROOT / "MUTATIONS_ROADMAP.md"
@@ -42,7 +41,7 @@ SYNC_STATUSES = {"approved", "implemented", "promoted", "rejected", "rolled_back
 def sync_to_roadmap(mutation: Dict[str, Any], push: bool = True) -> None:
     """
     Update MUTATIONS_ROADMAP.md with mutation status and push to GitHub.
-    
+
     Args:
         mutation: Mutation dict (or object with to_dict())
         push: Whether to git commit and push (default True for central storage)
@@ -110,7 +109,7 @@ def sync_to_roadmap(mutation: Dict[str, Any], push: bool = True) -> None:
 
         # Keep only last 200 entries
         table_start = header_idx + 2
-        table_lines = [l for l in lines[table_start:] if l.startswith("|")]
+        table_lines = [line for line in lines[table_start:] if line.startswith("|")]
         if len(table_lines) > 200:
             lines = lines[:table_start] + table_lines[:200]
 
@@ -127,6 +126,7 @@ def sync_to_roadmap(mutation: Dict[str, Any], push: bool = True) -> None:
 def _git_push_roadmap(mutation_id: str, status: str) -> None:
     """Commit and push MUTATIONS_ROADMAP.md to origin."""
     from core.git_guard import main_pushes_allowed
+
     if not main_pushes_allowed():
         return
     try:

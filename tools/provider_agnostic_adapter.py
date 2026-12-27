@@ -1,24 +1,26 @@
-import json
-import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
+
 
 class ProviderAgnosticAdapter:
     """Normalize prompts and responses across LLM providers."""
 
     # Common prompt formatting differences
     PROMPT_NORMALIZERS = {
-        'anthropic': lambda p: p,  # Anthropic uses similar format
-        'openai': lambda p: p,
-        'google': lambda p: p,  # Gemini uses similar
-        'cohere': lambda p: p,
+        "anthropic": lambda p: p,  # Anthropic uses similar format
+        "openai": lambda p: p,
+        "google": lambda p: p,  # Gemini uses similar
+        "cohere": lambda p: p,
     }
 
     # Response extraction patterns for different providers
     RESPONSE_EXTRACTORS = {
-        'anthropic': lambda r: r.get('content', [{}])[0].get('text', ''),
-        'openai': lambda r: r.get('choices', [{}])[0].get('message', {}).get('content', ''),
-        'google': lambda r: r.get('candidates', [{}])[0].get('content', {}).get('parts', [{}])[0].get('text', ''),
-        'cohere': lambda r: r.get('text', ''),
+        "anthropic": lambda r: r.get("content", [{}])[0].get("text", ""),
+        "openai": lambda r: r.get("choices", [{}])[0].get("message", {}).get("content", ""),
+        "google": lambda r: r.get("candidates", [{}])[0]
+        .get("content", {})
+        .get("parts", [{}])[0]
+        .get("text", ""),
+        "cohere": lambda r: r.get("text", ""),
     }
 
     def __init__(self, provider: str):
@@ -52,7 +54,7 @@ class ProviderAgnosticAdapter:
         if isinstance(response, str):
             return response
         if isinstance(response, dict):
-            for key in ['text', 'content', 'message', 'output']:
+            for key in ["text", "content", "message", "output"]:
                 if key in response:
                     val = response[key]
                     if isinstance(val, str):
@@ -68,14 +70,14 @@ class ProviderAgnosticAdapter:
     @staticmethod
     def detect_provider(response: Dict[str, Any]) -> Optional[str]:
         """Heuristically detect provider from response structure."""
-        if 'choices' in response:
-            return 'openai'
-        if 'content' in response and isinstance(response['content'], list):
-            return 'anthropic'
-        if 'candidates' in response:
-            return 'google'
-        if 'text' in response:
-            return 'cohere'
+        if "choices" in response:
+            return "openai"
+        if "content" in response and isinstance(response["content"], list):
+            return "anthropic"
+        if "candidates" in response:
+            return "google"
+        if "text" in response:
+            return "cohere"
         return None
 
     @staticmethod

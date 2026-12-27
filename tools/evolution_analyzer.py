@@ -1,7 +1,9 @@
 """Self-evolution feedback loop analyzer: extracts patterns from mutation outcomes."""
+
 import json
 import os
-from typing import Dict, List, Optional
+from typing import Dict, List
+
 
 class EvolutionAnalyzer:
     """Analyzes mutation outcomes to extract learning patterns and recommendations."""
@@ -22,7 +24,7 @@ class EvolutionAnalyzer:
             "mutation": mutation,
             "success": success,
             "notes": notes,
-            "timestamp": __import__("time").time()
+            "timestamp": __import__("time").time(),
         }
         self.history.append(entry)
         self._save_history()
@@ -49,7 +51,9 @@ class EvolutionAnalyzer:
                 mtype = s["mutation"].get("mutation_type", "unknown")
                 success_types[mtype] = success_types.get(mtype, 0) + 1
             best_type = max(success_types, key=success_types.get)
-            patterns.append(f"Most successful mutation type: {best_type} ({success_types[best_type]} successes)")
+            patterns.append(
+                f"Most successful mutation type: {best_type} ({success_types[best_type]} successes)"
+            )
             recommendations.append(f"Prioritize {best_type} mutations in future proposals.")
 
         # Analyze failure patterns
@@ -65,13 +69,15 @@ class EvolutionAnalyzer:
         success_rate = len(successes) / total if total > 0 else 0
         patterns.append(f"Overall success rate: {success_rate:.2f}")
         if success_rate < 0.5:
-            recommendations.append("Consider smaller, lower-risk mutations to improve success rate.")
+            recommendations.append(
+                "Consider smaller, lower-risk mutations to improve success rate."
+            )
 
         return {
             "patterns": patterns,
             "recommendations": recommendations,
             "success_rate": success_rate,
-            "total_mutations": total
+            "total_mutations": total,
         }
 
     def get_recent_failures(self, n: int = 5) -> List[Dict]:

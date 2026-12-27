@@ -3,15 +3,9 @@
 from __future__ import annotations
 
 import ast
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Tuple
 
-from core.mutation_deduplicator import get_deduplicator
-from core.mutation_proposer import (
-    FILE_MUTATION_ALLOWLIST,
-    FILE_MUTATION_DENYLIST,
-    VALID_PARAMS,
-)
-
+from core.mutation_proposer import FILE_MUTATION_ALLOWLIST, FILE_MUTATION_DENYLIST, VALID_PARAMS
 
 CRITICAL_FILES = {
     "core/agent_loop.py",
@@ -66,8 +60,7 @@ class MutationValidator:
                 if param_name not in valid_params:
                     return (
                         False,
-                        f"Invalid param '{param_name}' for {agent_name}. "
-                        f"Valid: {valid_params}",
+                        f"Invalid param '{param_name}' for {agent_name}. " f"Valid: {valid_params}",
                     )
 
         mission_pillar = proposal.get("mission_pillar")
@@ -80,7 +73,6 @@ class MutationValidator:
         """Validate a single file change."""
         path = file_change.get("path", "")
         content = file_change.get("content", "")
-        kind = file_change.get("kind", "create")
 
         for denied in FILE_MUTATION_DENYLIST:
             if denied in path:

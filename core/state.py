@@ -1,7 +1,8 @@
-from typing import TypedDict, Annotated, List, Dict, Optional
+import operator
+from typing import Annotated, Dict, Optional, TypedDict
+
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
-import operator
 
 
 class AgentState(TypedDict):
@@ -13,23 +14,23 @@ class AgentState(TypedDict):
     reasoning_traces: Annotated[list[str], operator.add]
     error_feedback: Annotated[list[dict], operator.add]
     last_error_trace: Optional[str]
-    
+
     active_mutation_id: Optional[str]
     proposed_mutation_code: Optional[str]
     mission_rationale: Optional[str]
     council_votes: Dict[str, Optional[bool]]
     mission_scores: Dict[str, float]
-    
+
     operator_override: Optional[str]
     operator_override_rationale: Optional[str]
     operator_override_timestamp: Optional[str]
-    
+
     escalation_reason: Optional[str]
     requires_operator_approval: bool
-    
+
     proposed_version: Optional[str]
     current_version: str
-    
+
     rollback_pending: bool
     rollback_target_version: Optional[str]
     rollback_approved: bool

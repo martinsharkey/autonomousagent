@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """State integrity verification and repair tool for durable local state."""
-import sqlite3
-import os
 import json
-import hashlib
+import sqlite3
 from pathlib import Path
 
 STATE_DIR = Path("state")
@@ -11,6 +9,7 @@ GOALS_DB = STATE_DIR / "goals.db"
 CONFIG_FILE = STATE_DIR / "agent_config.json"
 AUDIT_LOG = STATE_DIR / "audit.log"
 CHECKPOINT_DIR = STATE_DIR / "checkpoints"
+
 
 def verify_goals_db() -> list:
     issues = []
@@ -29,6 +28,7 @@ def verify_goals_db() -> list:
         issues.append(f"goals.db corruption: {e}")
     return issues
 
+
 def verify_config() -> list:
     issues = []
     if not CONFIG_FILE.exists():
@@ -42,6 +42,7 @@ def verify_config() -> list:
     except Exception as e:
         issues.append(f"agent_config.json corruption: {e}")
     return issues
+
 
 def verify_audit_log() -> list:
     issues = []
@@ -59,6 +60,7 @@ def verify_audit_log() -> list:
         issues.append(f"audit.log corruption: {e}")
     return issues
 
+
 def restore_from_checkpoint() -> bool:
     if not CHECKPOINT_DIR.exists():
         return False
@@ -69,6 +71,7 @@ def restore_from_checkpoint() -> bool:
     # Simulated restore: in production, extract and overwrite state files
     print(f"Restoring from checkpoint: {latest.name}")
     return True
+
 
 def repair_state() -> list:
     issues = []
@@ -92,6 +95,7 @@ def repair_state() -> list:
     else:
         print("All state files verified clean.")
     return issues
+
 
 if __name__ == "__main__":
     repair_state()

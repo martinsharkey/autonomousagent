@@ -1,0 +1,3 @@
+[flake8]
+# E203 conflicts with black slice formatting
+extend-ignore = E203

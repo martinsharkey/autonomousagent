@@ -9,11 +9,10 @@ can incorporate into its strategy or evaluation criteria.
 
 import json
 import os
-import re
-from collections import Counter, defaultdict
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 # Directory where trajectory logs are stored (configurable via env)
 TRAJECTORY_DIR = os.getenv("TRAJECTORY_DIR", "logs/trajectories")
@@ -34,9 +33,20 @@ FAILURE_KEYWORDS = {
 
 # Tool names that are commonly used (to identify tool-specific failures)
 COMMON_TOOLS = [
-    "web_scrape", "web_search", "code_validator", "provider_optimizer",
-    "mcp_registry", "planning", "sandbox", "checkpointer", "feedback",
-    "learning", "curiosity", "goals", "health", "api_router",
+    "web_scrape",
+    "web_search",
+    "code_validator",
+    "provider_optimizer",
+    "mcp_registry",
+    "planning",
+    "sandbox",
+    "checkpointer",
+    "feedback",
+    "learning",
+    "curiosity",
+    "goals",
+    "health",
+    "api_router",
 ]
 
 
@@ -87,27 +97,39 @@ def extract_failure_patterns(trajectories: List[Dict[str, Any]]) -> Dict[str, An
                     tool = step.get("tool", None)
                     if tool:
                         tool_failures[tool] += 1
-                    step_failures.append({
-                        "step": step,
-                        "category": category,
-                        "tool": tool,
-                    })
+                    step_failures.append(
+                        {
+                            "step": step,
+                            "category": category,
+                            "tool": tool,
+                        }
+                    )
                     break  # only count first match per step
 
     # Generate suggestions based on patterns
     suggestions = []
     if failure_counts["error"] > 0:
-        suggestions.append("Review error handling in recent steps; consider adding retry logic or more robust exception handling.")
+        suggestions.append(
+            "Review error handling in recent steps; consider adding retry logic or more robust exception handling."
+        )
     if failure_counts["timeout"] > 0:
         suggestions.append("Increase timeout thresholds or optimize tool calls to avoid timeouts.")
     if failure_counts["rate_limit"] > 0:
-        suggestions.append("Implement rate limiting or backoff strategies to avoid hitting provider limits.")
+        suggestions.append(
+            "Implement rate limiting or backoff strategies to avoid hitting provider limits."
+        )
     if failure_counts["not_found"] > 0:
-        suggestions.append("Verify that resources (files, URLs, tools) exist before attempting to use them.")
+        suggestions.append(
+            "Verify that resources (files, URLs, tools) exist before attempting to use them."
+        )
     if failure_counts["invalid"] > 0:
-        suggestions.append("Add input validation to prevent invalid parameters or malformed requests.")
+        suggestions.append(
+            "Add input validation to prevent invalid parameters or malformed requests."
+        )
     if failure_counts["permission"] > 0:
-        suggestions.append("Check permissions and access controls before accessing protected resources.")
+        suggestions.append(
+            "Check permissions and access controls before accessing protected resources."
+        )
     if failure_counts["unavailable"] > 0:
         suggestions.append("Implement fallback mechanisms when services are unavailable.")
     if failure_counts["crash"] > 0:
@@ -115,11 +137,15 @@ def extract_failure_patterns(trajectories: List[Dict[str, Any]]) -> Dict[str, An
 
     # Tool-specific suggestions
     for tool, count in tool_failures.most_common(3):
-        suggestions.append(f"Tool '{tool}' failed {count} times; consider improving its reliability or adding fallback.")
+        suggestions.append(
+            f"Tool '{tool}' failed {count} times; consider improving its reliability or adding fallback."
+        )
 
     # If no failures, suggest maintaining current approach
     if not suggestions:
-        suggestions.append("No significant failure patterns detected; continue with current strategy.")
+        suggestions.append(
+            "No significant failure patterns detected; continue with current strategy."
+        )
 
     return {
         "failure_counts": dict(failure_counts),
@@ -133,10 +159,19 @@ def extract_failure_patterns(trajectories: List[Dict[str, Any]]) -> Dict[str, An
 def main() -> None:
     """CLI entry point for the self-evaluation feedback tool."""
     import argparse
-    parser = argparse.ArgumentParser(description="Analyze trajectories and generate improvement suggestions.")
-    parser.add_argument("--max-age-hours", type=int, default=24, help="Maximum age of trajectories to consider.")
-    parser.add_argument("--limit", type=int, default=100, help="Maximum number of trajectories to analyze.")
-    parser.add_argument("--output", type=str, default=None, help="Output file for suggestions (JSON).")
+
+    parser = argparse.ArgumentParser(
+        description="Analyze trajectories and generate improvement suggestions."
+    )
+    parser.add_argument(
+        "--max-age-hours", type=int, default=24, help="Maximum age of trajectories to consider."
+    )
+    parser.add_argument(
+        "--limit", type=int, default=100, help="Maximum number of trajectories to analyze."
+    )
+    parser.add_argument(
+        "--output", type=str, default=None, help="Output file for suggestions (JSON)."
+    )
     args = parser.parse_args()
 
     trajectories = load_recent_trajectories(args.max_age_hours, args.limit)

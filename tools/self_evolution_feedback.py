@@ -9,7 +9,8 @@ self-directed evolution.
 
 import json
 import os
-from typing import Dict, List, Optional
+from typing import Dict, List
+
 
 class SelfEvolutionFeedback:
     """Analyzes trajectories and produces improvement suggestions."""
@@ -47,6 +48,7 @@ class SelfEvolutionFeedback:
             "failure_patterns": failures,
             "suggestions": suggestions,
         }
+
 
 if __name__ == "__main__":
     feedback = SelfEvolutionFeedback()

@@ -16,14 +16,13 @@ Also supports periodic pull for external changes (e.g., human pushes).
 from __future__ import annotations
 
 import asyncio
-import os
-import sys
-import subprocess
 import json
-import time
-from datetime import datetime, timedelta
+import os
+import subprocess
+import sys
+from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 UPDATE_LOG_FILE = PROJECT_ROOT / "evolution" / "update_log.json"
@@ -33,6 +32,7 @@ BLUE_GREEN_STATE_FILE = PROJECT_ROOT / "evolution" / "blue_green_state.json"
 
 
 # ─── Git Operations ────────────────────────────────────────────────────────────
+
 
 def _run_git(cmd: list) -> Tuple[bool, str, str]:
     """Run a git command in project root."""
@@ -62,6 +62,7 @@ def get_current_commit_full() -> str:
 
 
 # ─── Blue/Green State ──────────────────────────────────────────────────────────
+
 
 class BlueGreenState:
     """Track which deployment slot is active and what's pending."""
@@ -104,11 +105,13 @@ class BlueGreenState:
         """Promote green to active after validation passes."""
         self.state["active_slot"] = "green"
         self.state["last_switch"] = datetime.utcnow().isoformat()
-        self.state["history"].append({
-            "action": "switch_to_green",
-            "commit": self.state["green_commit"],
-            "timestamp": self.state["last_switch"],
-        })
+        self.state["history"].append(
+            {
+                "action": "switch_to_green",
+                "commit": self.state["green_commit"],
+                "timestamp": self.state["last_switch"],
+            }
+        )
         # Keep history manageable
         self.state["history"] = self.state["history"][-20:]
         self._save()
@@ -117,11 +120,13 @@ class BlueGreenState:
         """Rollback to blue if green fails validation."""
         self.state["active_slot"] = "blue"
         self.state["green_commit"] = None
-        self.state["history"].append({
-            "action": "rollback_to_blue",
-            "reason": reason,
-            "timestamp": datetime.utcnow().isoformat(),
-        })
+        self.state["history"].append(
+            {
+                "action": "rollback_to_blue",
+                "reason": reason,
+                "timestamp": datetime.utcnow().isoformat(),
+            }
+        )
         self.state["history"] = self.state["history"][-20:]
         self._save()
 
@@ -138,10 +143,11 @@ class BlueGreenState:
 
 # ─── Validation ────────────────────────────────────────────────────────────────
 
+
 def validate_green_deployment(changed_files: list) -> Tuple[bool, str]:
     """
     Validate the green deployment before switching.
-    
+
     Checks:
     1. Python syntax of all changed .py files
     2. Core imports work
@@ -162,6 +168,7 @@ def validate_green_deployment(changed_files: list) -> Tuple[bool, str]:
     # Check core imports
     try:
         import importlib
+
         for module_name in ["core.evolution", "core.agent_loop", "core.telegram"]:
             try:
                 mod = importlib.import_module(module_name)
@@ -174,6 +181,7 @@ def validate_green_deployment(changed_files: list) -> Tuple[bool, str]:
     # Check health
     try:
         from core.hot_reload import verify_reload_health
+
         healthy, err = verify_reload_health()
         if not healthy:
             return False, f"Health check failed: {err}"
@@ -184,6 +192,7 @@ def validate_green_deployment(changed_files: list) -> Tuple[bool, str]:
 
 
 # ─── Core Update Flow (integrated with mutation lifecycle) ─────────────────────
+
 
 def check_for_updates() -> Dict[str, Any]:
     """Check if origin/main has new commits."""
@@ -209,11 +218,12 @@ def check_for_updates() -> Dict[str, Any]:
 def pull_and_validate() -> Dict[str, Any]:
     """
     Blue/Green pull: fetch changes into green slot, validate, then switch.
-    
+
     This is the core function called after a mutation is promoted OR
     when checking for external updates.
     """
     from core.git_guard import git_writes_allowed
+
     if not git_writes_allowed():
         return {"success": False, "action": "none", "error": "git writes disabled"}
 
@@ -239,7 +249,9 @@ def pull_and_validate() -> Dict[str, Any]:
 
     # Stage as green
     bg.prepare_green(new_commit)
-    print(f"[AUTO-UPDATE] Green staged: {old_commit[:8]} → {new_commit[:8]} ({len(changed_files)} files)")
+    print(
+        f"[AUTO-UPDATE] Green staged: {old_commit[:8]} → {new_commit[:8]} ({len(changed_files)} files)"
+    )
 
     # Validate green
     valid, reason = validate_green_deployment(changed_files)
@@ -260,7 +272,7 @@ def pull_and_validate() -> Dict[str, Any]:
 
     # Green passed — switch
     bg.switch_to_green()
-    print(f"[AUTO-UPDATE] Green PASSED validation — switching active deployment")
+    print("[AUTO-UPDATE] Green PASSED validation — switching active deployment")
     _log_update(old_commit, new_commit, changed_files, success=True)
 
     return {
@@ -299,12 +311,16 @@ def restart_daemon() -> None:
     # Write restart marker for the new process
     try:
         RESTART_MARKER.parent.mkdir(parents=True, exist_ok=True)
-        RESTART_MARKER.write_text(json.dumps({
-            "restarted_at": datetime.utcnow().isoformat(),
-            "reason": "blue_green_switch",
-            "pid": os.getpid(),
-            "commit": get_current_commit(),
-        }))
+        RESTART_MARKER.write_text(
+            json.dumps(
+                {
+                    "restarted_at": datetime.utcnow().isoformat(),
+                    "reason": "blue_green_switch",
+                    "pid": os.getpid(),
+                    "commit": get_current_commit(),
+                }
+            )
+        )
     except Exception:
         pass
 
@@ -314,16 +330,17 @@ def restart_daemon() -> None:
 
 # ─── Integration Point: Called from evolution saga ─────────────────────────────
 
+
 async def post_promote_update(mutation_id: str, changed_files: list) -> Dict[str, Any]:
     """
     Called after _promote_mutation() merges to main.
-    
+
     This is the blue/green integration point in the mutation lifecycle:
     promote → pull (green) → validate → switch/rollback → hot-reload or restart
-    
+
     The council already approved this via consensus, so this is the execution phase.
     """
-    from core.hot_reload import reload_changed_modules, verify_reload_health
+    from core.hot_reload import reload_changed_modules
 
     result = pull_and_validate()
 
@@ -373,11 +390,12 @@ async def post_promote_update(mutation_id: str, changed_files: list) -> Dict[str
 
 # ─── Periodic Check (for external pushes, not mutation-triggered) ──────────────
 
+
 class AutoUpdateLoop:
     """
     Periodic check for external updates (human pushes, other tools).
     Runs as a background task in the daemon's event loop.
-    
+
     This is SEPARATE from mutation-triggered updates (which go through
     post_promote_update). This catches changes pushed by humans or CI.
     """
@@ -417,6 +435,7 @@ class AutoUpdateLoop:
                         else:
                             # Hot-reload external changes
                             from core.hot_reload import reload_changed_modules
+
                             files = result.get("files_changed", [])
                             reload_changed_modules(files)
                             bg = BlueGreenState()
@@ -437,10 +456,12 @@ class AutoUpdateLoop:
 
 # ─── Helpers ───────────────────────────────────────────────────────────────────
 
+
 async def _notify_council(message: str):
     """Send notification via Telegram."""
     try:
         from core.telegram import send_council_message
+
         await send_council_message("AUTO-UPDATE", message)
     except Exception:
         pass

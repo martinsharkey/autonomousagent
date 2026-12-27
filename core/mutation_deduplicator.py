@@ -10,13 +10,12 @@ Features:
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
-import glob
 import os
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional
-
+from typing import Any, Dict, List
 
 DEDUP_CACHE_FILE = "evolution/dedup_cache.json"
 DEFERRED_CACHE_FILE = "evolution/deferred_mutations.json"
@@ -30,7 +29,9 @@ REJECTED_COOLDOWN_HOURS = 720
 class MutationDeduplicator:
     """Prevent proposing the same mutation repeatedly (loop detection)."""
 
-    def __init__(self, history_dir: str = "evolution/mutations", window_hours: int = DEFAULT_WINDOW_HOURS):
+    def __init__(
+        self, history_dir: str = "evolution/mutations", window_hours: int = DEFAULT_WINDOW_HOURS
+    ):
         """
         Args:
             history_dir: Directory containing mutation JSON files.
@@ -102,7 +103,7 @@ class MutationDeduplicator:
 
     def _mutation_fingerprint(self, mutation: Dict[str, Any]) -> str:
         """Create fingerprint of mutation (ignores ID, timestamp).
-        
+
         Uses description + mutation_type + agent for broader dedup
         (not just proposed_changes, which can vary slightly).
         """
@@ -166,30 +167,31 @@ class MutationDeduplicator:
 
         return True
 
-    def defer_mutation(self, mutation, reason: str,
-                       cooldown_hours: int = REJECTED_COOLDOWN_HOURS) -> None:
+    def defer_mutation(
+        self, mutation, reason: str, cooldown_hours: int = REJECTED_COOLDOWN_HOURS
+    ) -> None:
         """
         Defer a rejected/failed mutation so it won't be re-proposed for a long time.
-        
+
         Args:
             mutation: The mutation dict or Mutation object (auto-converts via .to_dict())
             reason: Why it was deferred (rejection reason, failure reason)
             cooldown_hours: How long to defer (default 30 days)
         """
         # Accept both Mutation objects and plain dicts
-        if hasattr(mutation, 'to_dict'):
+        if hasattr(mutation, "to_dict"):
             mutation = mutation.to_dict()
         fingerprint = self._mutation_fingerprint(mutation)
         strict_fp = self._strict_fingerprint(mutation)
         until = (datetime.now() + timedelta(hours=cooldown_hours)).isoformat()
-        
+
         info = {
             "until": until,
             "reason": reason[:200],
             "deferred_at": datetime.now().isoformat(),
             "description": mutation.get("description", "")[:100],
         }
-        
+
         self.deferred_cache[fingerprint] = info
         self.deferred_cache[strict_fp] = info
         self._save_deferred()

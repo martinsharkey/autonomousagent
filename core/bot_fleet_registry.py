@@ -17,8 +17,6 @@ Integration points:
 from __future__ import annotations
 
 import json
-import os
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -90,9 +88,12 @@ class MicroBot:
         """Auto-detect current code version from git."""
         try:
             import subprocess
+
             result = subprocess.run(
                 ["git", "rev-parse", "--short", "HEAD"],
-                capture_output=True, text=True, timeout=5,
+                capture_output=True,
+                text=True,
+                timeout=5,
                 cwd=str(PROJECT_ROOT),
             )
             return result.stdout.strip() if result.returncode == 0 else "unknown"
@@ -211,16 +212,18 @@ class BotFleetRegistry:
         bot.status = BotStatus.ACTIVE
         self.bots[bot_id] = bot
 
-        self.spawn_history.append({
-            "event": "spawned",
-            "bot_id": bot_id,
-            "bot_type": bot_type,
-            "host": host,
-            "provider": provider,
-            "region": region,
-            "parent_id": parent_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        self.spawn_history.append(
+            {
+                "event": "spawned",
+                "bot_id": bot_id,
+                "bot_type": bot_type,
+                "host": host,
+                "provider": provider,
+                "region": region,
+                "parent_id": parent_id,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
 
         self._save()
         return bot
@@ -265,12 +268,14 @@ class BotFleetRegistry:
             return False
 
         bot.status = BotStatus.TERMINATED
-        self.spawn_history.append({
-            "event": "terminated",
-            "bot_id": bot_id,
-            "reason": reason,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        self.spawn_history.append(
+            {
+                "event": "terminated",
+                "bot_id": bot_id,
+                "reason": reason,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
         self._save()
         return True
 
@@ -281,12 +286,14 @@ class BotFleetRegistry:
             return False
 
         bot.status = BotStatus.FAILED
-        self.spawn_history.append({
-            "event": "failed",
-            "bot_id": bot_id,
-            "error": error,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        self.spawn_history.append(
+            {
+                "event": "failed",
+                "bot_id": bot_id,
+                "error": error,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
         self._save()
         return True
 
@@ -467,32 +474,41 @@ class BotFleetRegistry:
             if bot.code_version:
                 versions[bot.code_version] = versions.get(bot.code_version, 0) + 1
 
-        lines.extend([
-            "",
-            "🧬 CODE VERSIONS",
-        ])
+        lines.extend(
+            [
+                "",
+                "🧬 CODE VERSIONS",
+            ]
+        )
         if languages:
-            lang_parts = [f"{lang}: {count}" for lang, count in sorted(languages.items(), key=lambda x: -x[1])]
+            lang_parts = [
+                f"{lang}: {count}" for lang, count in sorted(languages.items(), key=lambda x: -x[1])
+            ]
             lines.append(f"  Languages: {' | '.join(lang_parts)}")
         if versions:
-            ver_parts = [f"{ver}: {count}" for ver, count in sorted(versions.items(), key=lambda x: -x[1])[:5]]
+            ver_parts = [
+                f"{ver}: {count}"
+                for ver, count in sorted(versions.items(), key=lambda x: -x[1])[:5]
+            ]
             lines.append(f"  Versions: {' | '.join(ver_parts)}")
 
-        lines.extend([
-            "",
-            "⚡ AGGREGATED RESOURCES (Active Fleet)",
-            f"  CPU: {active_res.get('cpu_cores', 0)} cores",
-            f"  Memory: {active_res.get('memory_gb', 0)} GB",
-            f"  Storage: {active_res.get('storage_gb', 0)} GB",
-            f"  API capacity: {active_res.get('api_calls_per_hour', 0)} calls/hr",
-            f"  GPUs: {active_res.get('gpu_count', 0)}",
-            "",
-            "📊 FLEET PERFORMANCE",
-            f"  Tasks completed: {summary['performance']['total_tasks_completed']}",
-            f"  Revenue attributed: ${summary['performance']['total_revenue']:.2f}",
-            f"  Mutations proposed: {summary['performance']['total_mutations_proposed']}",
-            f"  Mutations promoted: {summary['performance']['total_mutations_promoted']}",
-        ])
+        lines.extend(
+            [
+                "",
+                "⚡ AGGREGATED RESOURCES (Active Fleet)",
+                f"  CPU: {active_res.get('cpu_cores', 0)} cores",
+                f"  Memory: {active_res.get('memory_gb', 0)} GB",
+                f"  Storage: {active_res.get('storage_gb', 0)} GB",
+                f"  API capacity: {active_res.get('api_calls_per_hour', 0)} calls/hr",
+                f"  GPUs: {active_res.get('gpu_count', 0)}",
+                "",
+                "📊 FLEET PERFORMANCE",
+                f"  Tasks completed: {summary['performance']['total_tasks_completed']}",
+                f"  Revenue attributed: ${summary['performance']['total_revenue']:.2f}",
+                f"  Mutations proposed: {summary['performance']['total_mutations_proposed']}",
+                f"  Mutations promoted: {summary['performance']['total_mutations_promoted']}",
+            ]
+        )
 
         return "\n".join(lines)
 

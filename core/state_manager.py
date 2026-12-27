@@ -1,13 +1,15 @@
-import json
 import hashlib
+import json
 import os
 
 CHECKPOINT_DIR = "checkpoints"
 MAX_CHECKPOINTS = 5
 
+
 def _checkpoint_path(name):
     os.makedirs(CHECKPOINT_DIR, exist_ok=True)
     return os.path.join(CHECKPOINT_DIR, f"{name}.json")
+
 
 def save_checkpoint(name, state):
     path = _checkpoint_path(name)
@@ -20,6 +22,7 @@ def save_checkpoint(name, state):
     while len(checkpoints) > MAX_CHECKPOINTS:
         os.remove(os.path.join(CHECKPOINT_DIR, checkpoints.pop(0)))
 
+
 def load_checkpoint(name):
     path = _checkpoint_path(name)
     if not os.path.exists(path):
@@ -31,6 +34,7 @@ def load_checkpoint(name):
     if data["checksum"] != expected:
         raise ValueError("Checkpoint corrupted")
     return data["state"]
+
 
 def list_checkpoints():
     if not os.path.exists(CHECKPOINT_DIR):

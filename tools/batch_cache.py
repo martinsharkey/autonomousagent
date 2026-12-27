@@ -14,6 +14,7 @@ import time
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+
 class TTLCache:
     """Thread-safe TTL cache with LRU eviction."""
 
@@ -46,6 +47,7 @@ class TTLCache:
         with self._lock:
             self._cache.clear()
 
+
 class BatchCache:
     """Batch and cache LLM requests.
 
@@ -57,8 +59,13 @@ class BatchCache:
         response = bc.request(provider, model, prompt, **kwargs)
     """
 
-    def __init__(self, batch_size: int = 5, max_wait_seconds: float = 0.1,
-                 cache_ttl: int = 300, cache_max_size: int = 100):
+    def __init__(
+        self,
+        batch_size: int = 5,
+        max_wait_seconds: float = 0.1,
+        cache_ttl: int = 300,
+        cache_max_size: int = 100,
+    ):
         self.batch_size = batch_size
         self.max_wait_seconds = max_wait_seconds
         self.cache = TTLCache(max_size=cache_max_size, ttl_seconds=cache_ttl)
@@ -129,8 +136,12 @@ class BatchCache:
 
     @staticmethod
     def _make_key(provider: str, model: str, prompt: str, kwargs: Dict) -> str:
-        payload = json.dumps({"provider": provider, "model": model, "prompt": prompt, "kwargs": kwargs}, sort_keys=True)
+        payload = json.dumps(
+            {"provider": provider, "model": model, "prompt": prompt, "kwargs": kwargs},
+            sort_keys=True,
+        )
         return hashlib.sha256(payload.encode()).hexdigest()
+
 
 # Example usage
 if __name__ == "__main__":

@@ -1,17 +1,20 @@
-import os
-import yaml
+from typing import Dict, List
+
 import requests
-from typing import List, Dict
+import yaml
 
 PROVIDERS_PATH = "providers.yaml"
+
 
 def load_providers() -> Dict:
     with open(PROVIDERS_PATH, "r") as f:
         return yaml.safe_load(f)
 
+
 def save_providers(config: Dict):
     with open(PROVIDERS_PATH, "w") as f:
         yaml.dump(config, f)
+
 
 def check_provider_health(provider_name: str, config: Dict) -> bool:
     """Check if a provider is reachable by making a minimal request."""
@@ -27,6 +30,7 @@ def check_provider_health(provider_name: str, config: Dict) -> bool:
     except Exception:
         return False
 
+
 def run_provider_health_check() -> List[str]:
     """Return list of healthy provider names."""
     config = load_providers()
@@ -36,6 +40,7 @@ def run_provider_health_check() -> List[str]:
             healthy.append(name)
     return healthy
 
+
 def update_active_providers(healthy: List[str]):
     """Update providers.yaml to mark only healthy providers as active."""
     config = load_providers()
@@ -43,10 +48,12 @@ def update_active_providers(healthy: List[str]):
         config["providers"][name]["active"] = name in healthy
     save_providers(config)
 
+
 def main():
     healthy = run_provider_health_check()
     update_active_providers(healthy)
     print(f"Healthy providers: {healthy}")
+
 
 if __name__ == "__main__":
     main()

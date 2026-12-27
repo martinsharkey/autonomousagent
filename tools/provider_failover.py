@@ -8,12 +8,13 @@ supporting multiple backends.
 """
 
 import json
-import time
 import logging
 import threading
-from typing import Dict, List, Optional, Callable, Any
+import time
+from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
 
 class ProviderFailover:
     """Manages provider health checks and failover routing."""
@@ -35,10 +36,11 @@ class ProviderFailover:
 
     def _load_env_keys(self):
         import os
+
         for name, cfg in self.providers.items():
-            key_env = cfg.get('api_key_env')
-            if key_env and not cfg.get('api_key'):
-                cfg['api_key'] = os.getenv(key_env, '')
+            key_env = cfg.get("api_key_env")
+            if key_env and not cfg.get("api_key"):
+                cfg["api_key"] = os.getenv(key_env, "")
 
     def check_provider(self, name: str) -> bool:
         """Perform a lightweight health check for a provider."""
@@ -46,20 +48,21 @@ class ProviderFailover:
         if not cfg:
             return False
         # If a custom health check is provided, use it.
-        if 'health_check' in cfg:
+        if "health_check" in cfg:
             try:
-                return bool(cfg['health_check']())
+                return bool(cfg["health_check"]())
             except Exception as e:
                 logger.warning(f"Health check for {name} failed: {e}")
                 return False
         # Otherwise, attempt a simple TCP connection to the base URL host:port.
         import socket
         from urllib.parse import urlparse
+
         try:
-            parsed = urlparse(cfg.get('base_url', ''))
-            host = parsed.hostname or 'localhost'
-            port = parsed.port or (443 if parsed.scheme == 'https' else 80)
-            with socket.create_connection((host, port), timeout=cfg.get('timeout', 5.0)):
+            parsed = urlparse(cfg.get("base_url", ""))
+            host = parsed.hostname or "localhost"
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            with socket.create_connection((host, port), timeout=cfg.get("timeout", 5.0)):
                 return True
         except Exception as e:
             logger.warning(f"Health check for {name} failed: {e}")
@@ -68,13 +71,15 @@ class ProviderFailover:
     def update_health(self, name: str, success: bool, latency_ms: float):
         """Update health metrics for a provider."""
         with self.lock:
-            entry = self.health.setdefault(name, {'successes': 0, 'failures': 0, 'last_latency': 0, 'last_check': 0})
+            entry = self.health.setdefault(
+                name, {"successes": 0, "failures": 0, "last_latency": 0, "last_check": 0}
+            )
             if success:
-                entry['successes'] += 1
+                entry["successes"] += 1
             else:
-                entry['failures'] += 1
-            entry['last_latency'] = latency_ms
-            entry['last_check'] = time.time()
+                entry["failures"] += 1
+            entry["last_latency"] = latency_ms
+            entry["last_check"] = time.time()
 
     def run_health_checks(self) -> Dict[str, bool]:
         """Run health checks for all providers and return status dict."""
@@ -91,7 +96,9 @@ class ProviderFailover:
         """Return list of providers that are currently healthy."""
         return [name for name, ok in self.run_health_checks().items() if ok]
 
-    def route_request(self, request_func: Callable, provider_names: Optional[List[str]] = None) -> Any:
+    def route_request(
+        self, request_func: Callable, provider_names: Optional[List[str]] = None
+    ) -> Any:
         """
         Try each provider in order until one succeeds.
 
@@ -110,9 +117,14 @@ class ProviderFailover:
             raise RuntimeError("No providers configured")
         # Run health checks first to prioritize healthy providers.
         health = self.run_health_checks()
+
         # Sort by health status (healthy first) and then by latency.
         def sort_key(name):
-            return (0 if health.get(name) else 1, self.health.get(name, {}).get('last_latency', 9999))
+            return (
+                0 if health.get(name) else 1,
+                self.health.get(name, {}).get("last_latency", 9999),
+            )
+
         ordered = sorted(names, key=sort_key)
         last_error = None
         for name in ordered:
@@ -131,6 +143,7 @@ class ProviderFailover:
     def to_json(self) -> str:
         """Serialize health state for logging."""
         return json.dumps(self.health, indent=2)
+
 
 # Example usage (commented out for safety)
 # if __name__ == '__main__':

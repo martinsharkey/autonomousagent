@@ -4,6 +4,7 @@ COUNCIL_ALLOW_GIT_WRITES=1  lets it create branches, push them and open pull req
 COUNCIL_PUSH_TO_MAIN=1      additionally lets it merge and push straight to main.
 The operator's stop command pauses both until the daemon restarts or resume_changes() runs.
 """
+
 import os
 import subprocess
 
@@ -36,9 +37,23 @@ def open_pull_request(repo_path, branch: str, title: str, body: str, base: str =
     """Open a pull request with the GitHub CLI. Never raises."""
     try:
         run = subprocess.run(
-            ["gh", "pr", "create", "--base", base, "--head", branch,
-             "--title", title, "--body", body],
-            cwd=str(repo_path), capture_output=True, text=True, timeout=60,
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                base,
+                "--head",
+                branch,
+                "--title",
+                title,
+                "--body",
+                body,
+            ],
+            cwd=str(repo_path),
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
     except Exception as exc:
         return {"opened": False, "error": str(exc)}

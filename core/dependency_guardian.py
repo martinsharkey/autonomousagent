@@ -3,7 +3,7 @@
 Responsibilities:
 - Track all dependencies and their versions
 - Detect stale/outdated packages
-- Verify compatibility before upgrades  
+- Verify compatibility before upgrades
 - Synthesize new tools from fragments when existing ones fail
 - Maintain a tool registry with health scores
 - Auto-propose dependency bumps as mutations (only if tests pass)
@@ -14,15 +14,14 @@ of other tools together to build better, more advanced tools.
 
 from __future__ import annotations
 
+import importlib
+import json
 import os
 import re
-import json
 import subprocess
-import importlib
-from pathlib import Path
 from datetime import datetime
-from typing import Dict, Any, List, Optional, Tuple
-
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 TOOL_REGISTRY_FILE = "evolution/tool_registry.json"
 DEPENDENCY_REPORT_FILE = "evolution/dependency_report.json"
@@ -49,7 +48,7 @@ class DependencyGuardian:
 
         # Parse requirements.txt
         deps = self._parse_requirements()
-        
+
         for dep in deps:
             dep_info = self._check_dependency(dep)
             report["dependencies"].append(dep_info)
@@ -63,7 +62,7 @@ class DependencyGuardian:
 
         # Generate recommendations
         report["recommendations"] = self._generate_upgrade_plan(report)
-        
+
         self._save_report(report)
         return report
 
@@ -78,16 +77,18 @@ class DependencyGuardian:
             line = line.strip()
             if not line or line.startswith("#") or line.startswith("-"):
                 continue
-            
+
             # Parse package==version, package>=version, package
-            match = re.match(r'^([a-zA-Z0-9_-]+)\s*([><=!~]+)?\s*(.+)?$', line)
+            match = re.match(r"^([a-zA-Z0-9_-]+)\s*([><=!~]+)?\s*(.+)?$", line)
             if match:
-                deps.append({
-                    "name": match.group(1),
-                    "constraint": match.group(2) or "",
-                    "version": match.group(3) or "any",
-                    "raw": line,
-                })
+                deps.append(
+                    {
+                        "name": match.group(1),
+                        "constraint": match.group(2) or "",
+                        "version": match.group(3) or "any",
+                        "raw": line,
+                    }
+                )
 
         return deps
 
@@ -106,8 +107,7 @@ class DependencyGuardian:
         # Check installed version
         try:
             result = subprocess.run(
-                ["pip", "show", dep["name"]],
-                capture_output=True, text=True, timeout=10
+                ["pip", "show", dep["name"]], capture_output=True, text=True, timeout=10
             )
             if result.returncode == 0:
                 for line in result.stdout.split("\n"):
@@ -130,11 +130,13 @@ class DependencyGuardian:
         try:
             result = subprocess.run(
                 ["pip", "index", "versions", dep["name"]],
-                capture_output=True, text=True, timeout=15
+                capture_output=True,
+                text=True,
+                timeout=15,
             )
             if result.returncode == 0:
                 # Parse "Available versions: x.y.z, ..."
-                match = re.search(r'Available versions:\s*(.+)', result.stdout)
+                match = re.search(r"Available versions:\s*(.+)", result.stdout)
                 if match:
                     versions = match.group(1).split(",")
                     if versions:
@@ -160,19 +162,21 @@ class DependencyGuardian:
     def _generate_upgrade_plan(self, report: Dict[str, Any]) -> List[str]:
         """Generate prioritized upgrade recommendations."""
         recs = []
-        
+
         stale = [d for d in report["dependencies"] if d.get("stale")]
         if stale:
             # Prioritize security-critical packages
             security_pkgs = {"cryptography", "urllib3", "requests", "certifi", "pip"}
             critical_stale = [d for d in stale if d["name"] in security_pkgs]
-            
+
             if critical_stale:
                 names = ", ".join(d["name"] for d in critical_stale)
                 recs.append(f"PRIORITY: Upgrade security packages: {names}")
-            
+
             if len(stale) > 3:
-                recs.append(f"{len(stale)} packages are outdated — run `pip install --upgrade` batch")
+                recs.append(
+                    f"{len(stale)} packages are outdated — run `pip install --upgrade` batch"
+                )
 
         if report["import_errors"]:
             recs.append(f"Install missing: pip install {' '.join(report['import_errors'])}")
@@ -181,8 +185,9 @@ class DependencyGuardian:
 
     # --- Tool Synthesis ---
 
-    def register_tool(self, name: str, module_path: str, capabilities: List[str],
-                     health_score: float = 1.0) -> None:
+    def register_tool(
+        self, name: str, module_path: str, capabilities: List[str], health_score: float = 1.0
+    ) -> None:
         """Register a tool in the council's tool registry."""
         self.tool_registry[name] = {
             "module_path": module_path,
@@ -202,7 +207,7 @@ class DependencyGuardian:
             tool["failures"] = tool.get("failures", 0) + 1
             tool["last_error"] = error
             tool["last_failure"] = datetime.utcnow().isoformat()
-            
+
             # Degrade health score
             tool["health_score"] = max(0, tool.get("health_score", 1.0) - 0.2)
             self._save_tool_registry()
@@ -227,7 +232,7 @@ class DependencyGuardian:
 
     def propose_tool_synthesis(self, failing_tool: str) -> Optional[Dict[str, Any]]:
         """Generate a mutation proposal to synthesize a replacement tool.
-        
+
         Strategy: Identify the capabilities needed, find partial solutions
         in existing tools, and propose combining them.
         """
@@ -236,7 +241,7 @@ class DependencyGuardian:
 
         tool = self.tool_registry[failing_tool]
         capabilities = tool.get("capabilities", [])
-        
+
         # Find other tools that partially cover these capabilities
         alternatives = []
         for name, other_tool in self.tool_registry.items():
@@ -244,11 +249,13 @@ class DependencyGuardian:
                 continue
             overlap = set(other_tool.get("capabilities", [])) & set(capabilities)
             if overlap:
-                alternatives.append({
-                    "name": name,
-                    "overlapping_capabilities": list(overlap),
-                    "health": other_tool.get("health_score", 0),
-                })
+                alternatives.append(
+                    {
+                        "name": name,
+                        "overlapping_capabilities": list(overlap),
+                        "health": other_tool.get("health_score", 0),
+                    }
+                )
 
         return {
             "description": f"Synthesize replacement for failing tool: {failing_tool}",
@@ -274,7 +281,7 @@ class DependencyGuardian:
         total = len(self.tool_registry)
         healthy = sum(1 for t in self.tool_registry.values() if t.get("health_score", 0) >= 0.7)
         failing = sum(1 for t in self.tool_registry.values() if t.get("health_score", 0) < 0.4)
-        
+
         return f"Tools: {total} registered, {healthy} healthy, {failing} failing"
 
     def _load_tool_registry(self) -> Dict[str, Any]:

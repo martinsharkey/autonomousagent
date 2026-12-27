@@ -1,10 +1,8 @@
 """Track free-tier quota usage per provider."""
 
 import json
-import os
 from datetime import datetime
 from pathlib import Path
-
 
 QUOTA_STATE_PATH = Path("core") / "quota_state.json"
 
@@ -28,6 +26,7 @@ class QuotaMonitor:
             }
             try:
                 import yaml
+
                 with open("providers.yaml", "r", encoding="utf-8") as f:
                     cfg = yaml.safe_load(f)
                 for provider in cfg.get("providers", []):

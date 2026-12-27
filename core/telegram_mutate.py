@@ -11,17 +11,15 @@ Operator mutations:
 
 from __future__ import annotations
 
-from typing import Optional
-
 
 async def handle_mutate_command(text: str, operator_name: str = "human_operator") -> str:
     """
     Process a /mutate command from the operator.
-    
+
     Args:
         text: The mutation description (everything after /mutate)
         operator_name: Who is requesting this
-        
+
     Returns:
         Status message to send back via Telegram
     """
@@ -36,7 +34,7 @@ async def handle_mutate_command(text: str, operator_name: str = "human_operator"
     description = text.strip()
 
     try:
-        from core.evolution import get_evolution_engine, MutationType
+        from core.evolution import MutationType, get_evolution_engine
 
         engine = get_evolution_engine()
 
@@ -53,7 +51,9 @@ async def handle_mutate_command(text: str, operator_name: str = "human_operator"
 
         # Check if it was rejected by safety gates
         if mutation.status.value == "rejected":
-            return f"❌ Rejected: {mutation.rejection_reason}\n\nTry rephrasing or be more specific."
+            return (
+                f"❌ Rejected: {mutation.rejection_reason}\n\nTry rephrasing or be more specific."
+            )
 
         # Auto-approve operator mutations
         engine.approve_mutation(mutation.mutation_id, approved_by=operator_name)
@@ -61,6 +61,7 @@ async def handle_mutate_command(text: str, operator_name: str = "human_operator"
         # Sync to roadmap (centrally tracked)
         try:
             from core.roadmap_sync import sync_to_roadmap
+
             sync_to_roadmap(mutation.to_dict())
         except Exception:
             pass

@@ -1,6 +1,6 @@
 import json
-import os
 from datetime import datetime
+
 
 class TelegramStatusReporter:
     """Generates and sends human-readable status reports to Telegram."""
@@ -8,7 +8,9 @@ class TelegramStatusReporter:
     def __init__(self, telegram_bot=None):
         self.bot = telegram_bot
 
-    def generate_report(self, recent_actions: list, success_rate: float, resource_usage: dict) -> str:
+    def generate_report(
+        self, recent_actions: list, success_rate: float, resource_usage: dict
+    ) -> str:
         """Create a concise natural language status summary."""
         lines = [f"*Autobot Status Report - {datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')}*"]
         lines.append(f"\n*Recent Actions:* {len(recent_actions)} actions in last period")
@@ -21,7 +23,7 @@ class TelegramStatusReporter:
     async def send_report(self, chat_id: str, report: str):
         """Send the report via Telegram bot if available."""
         if self.bot:
-            await self.bot.send_message(chat_id=chat_id, text=report, parse_mode='Markdown')
+            await self.bot.send_message(chat_id=chat_id, text=report, parse_mode="Markdown")
         else:
             # Fallback: log to file
             log_path = "session_log.md"

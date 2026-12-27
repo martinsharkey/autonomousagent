@@ -1,6 +1,7 @@
 import json
 import os
-from typing import Dict, List, Optional
+from typing import Dict, Optional
+
 from langchain_core.tools import tool
 
 _CATALOGUE_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "tool_catalogue.json")
@@ -37,25 +38,29 @@ def search_tools_catalogue(query: str, category: Optional[str] = None) -> str:
     query_lower = query.lower()
     results = []
 
-    for tool in catalogue.get("tools", []):
+    for tool in catalogue.get("tools", []):  # noqa: F402 (local loop variable)
         if category and tool.get("category") != category:
             continue
 
-        searchable_text = " ".join([
-            tool.get("name", ""),
-            tool.get("description", ""),
-            tool.get("agent_use_case", ""),
-            tool.get("id", "")
-        ]).lower()
+        searchable_text = " ".join(
+            [
+                tool.get("name", ""),
+                tool.get("description", ""),
+                tool.get("agent_use_case", ""),
+                tool.get("id", ""),
+            ]
+        ).lower()
 
         if query_lower in searchable_text:
             results.append(tool)
 
     if not results:
-        return f"No tools found matching query '{query}'" + (f" in category '{category}'" if category else "")
+        return f"No tools found matching query '{query}'" + (
+            f" in category '{category}'" if category else ""
+        )
 
     output = f"Found {len(results)} tool(s):\n"
-    for tool in results:
+    for tool in results:  # noqa: F402 (local loop variable)
         output += (
             f"- {tool['id']}: {tool['name']} [{tool.get('category')}]\n"
             f"  Description: {tool.get('description', '')}\n"
@@ -76,10 +81,12 @@ def get_tool_details(tool_id: str) -> str:
         Full tool metadata including URL, auth requirements, rate limits, and agent use cases.
     """
     catalogue = _load_catalogue()
-    for tool in catalogue.get("tools", []):
+    for tool in catalogue.get("tools", []):  # noqa: F402 (local loop variable)
         if tool.get("id") == tool_id:
             return json.dumps(tool, indent=2)
-    return f"Tool '{tool_id}' not found in catalogue. Use search_tools_catalogue() to discover tools."
+    return (
+        f"Tool '{tool_id}' not found in catalogue. Use search_tools_catalogue() to discover tools."
+    )
 
 
 @tool
@@ -108,7 +115,7 @@ def discover_tools_by_use_case(use_case: str) -> str:
     use_case_lower = use_case.lower()
     results = []
 
-    for tool in catalogue.get("tools", []):
+    for tool in catalogue.get("tools", []):  # noqa: F402 (local loop variable)
         agent_use_case = tool.get("agent_use_case", "").lower()
         if use_case_lower in agent_use_case:
             results.append(tool)
@@ -117,7 +124,7 @@ def discover_tools_by_use_case(use_case: str) -> str:
         return f"No tools found for use case '{use_case}'."
 
     output = f"Found {len(results)} tool(s) for use case '{use_case}':\n"
-    for tool in results:
+    for tool in results:  # noqa: F402 (local loop variable)
         output += (
             f"- {tool['id']}: {tool['name']} [{tool.get('category')}]\n"
             f"  Use cases: {tool.get('agent_use_case', 'N/A')}\n"

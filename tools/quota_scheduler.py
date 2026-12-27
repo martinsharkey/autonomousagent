@@ -1,10 +1,12 @@
-import time
 import threading
+import time
 from collections import deque
-from typing import Callable, Any
+from typing import Any, Callable
+
 
 class QuotaScheduler:
     """Schedules LLM requests to respect free tier quotas."""
+
     def __init__(self, max_requests_per_minute: int = 60, max_requests_per_day: int = 1000):
         self.max_per_minute = max_requests_per_minute
         self.max_per_day = max_requests_per_day
@@ -46,5 +48,5 @@ class QuotaScheduler:
             "requests_last_minute": minute_count,
             "requests_last_day": day_count,
             "max_per_minute": self.max_per_minute,
-            "max_per_day": self.max_per_day
+            "max_per_day": self.max_per_day,
         }

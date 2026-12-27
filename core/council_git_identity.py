@@ -22,12 +22,16 @@ COUNCIL_COMMIT_TAG = "[council-daemon]"
 
 def council_commit_args(message: str) -> list:
     """Return git commit args with council identity and tagged message.
-    
+
     Usage:
         subprocess.run(["git", "commit"] + council_commit_args("feat: thing"), ...)
     """
-    tagged_message = f"{message} {COUNCIL_COMMIT_TAG}" if COUNCIL_COMMIT_TAG not in message else message
+    tagged_message = (
+        f"{message} {COUNCIL_COMMIT_TAG}" if COUNCIL_COMMIT_TAG not in message else message
+    )
     return [
-        "--author", COUNCIL_AUTHOR,
-        "-m", tagged_message,
+        "--author",
+        COUNCIL_AUTHOR,
+        "-m",
+        tagged_message,
     ]
