@@ -187,15 +187,7 @@ class CouncilDaemon:
         """Approve a mutation if autonomy level allows."""
         from core.evolution import get_evolution_engine
         engine = get_evolution_engine()
-        
-        # Check if mutation is allowed at current autonomy level
-        mutation = engine.get_mutation(mutation_id)
-        if mutation:
-            risk_level = mutation.risk_level
-            if not self.autonomy_controller.can_mutate(risk_level):
-                print(f"[DAEMON] Mutation {mutation_id} blocked by autonomy level")
-                return False
-        
+        # The autonomy level limits what the council does alone, not what the operator approves.
         return engine.approve_mutation(mutation_id, approved_by)
     
     async def _reject_mutation_handler(self, mutation_id: str, reason: str, rejected_by: str = "human_telegram") -> bool:
@@ -206,8 +198,10 @@ class CouncilDaemon:
     
     async def _stop_autonomy_handler(self):
         """Pause high-risk autonomous actions."""
+        from core.git_guard import pause_changes
+        pause_changes()
         self.autonomy_paused = True
-        print("[DAEMON] Autonomy paused by operator")
+        print("[DAEMON] Autonomy paused by operator: no mutations or git writes until restart")
     
     async def start(self):
         if self.pid_file.exists():

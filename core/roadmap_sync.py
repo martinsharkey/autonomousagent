@@ -126,6 +126,9 @@ def sync_to_roadmap(mutation: Dict[str, Any], push: bool = True) -> None:
 
 def _git_push_roadmap(mutation_id: str, status: str) -> None:
     """Commit and push MUTATIONS_ROADMAP.md to origin."""
+    from core.git_guard import main_pushes_allowed
+    if not main_pushes_allowed():
+        return
     try:
         subprocess.run(
             ["git", "add", "MUTATIONS_ROADMAP.md"],
@@ -139,9 +142,6 @@ def _git_push_roadmap(mutation_id: str, status: str) -> None:
             capture_output=True,
             timeout=10,
         )
-        from core.git_guard import git_writes_allowed
-        if not git_writes_allowed():
-            return
         subprocess.run(
             ["git", "push", "origin", "main"],
             cwd=str(PROJECT_ROOT),

@@ -89,6 +89,12 @@ def calculate_reward(feedback=None):
 
 
 
+def council_may_implement(risk_level: str) -> bool:
+    """The council acts alone only within the autonomy level; the rest waits for the operator."""
+    from core.autonomy_levels import get_autonomy_controller
+    return get_autonomy_controller().can_mutate(risk_level)
+
+
 def _is_notify_worthy(proposal: Dict[str, Any]) -> bool:
 
     """Return True if this proposal should trigger a Telegram mutation notification."""
@@ -1111,7 +1117,9 @@ class AutonomousAgentLoop:
                 print(f"  [{self.agent_name.upper()}] Council votes: {votes} -> {consensus}")
 
                 # If approved, implement immediately
-                if consensus == "approved":
+                if consensus == "approved" and not council_may_implement(mutation.risk_level):
+                    print(f"  [{self.agent_name.upper()}] Mutation {mutation.mutation_id} approved by council; waiting for operator /approve")
+                elif consensus == "approved":
                     result = self.evolution_engine.implement_mutation(mutation.mutation_id)
                     if result.get("success"):
                         print(f"  [{self.agent_name.upper()}] Mutation {mutation.mutation_id} IMPLEMENTED by council")
@@ -1953,7 +1961,7 @@ def get_agent_loop(agent_name: str, cycle_interval: int = 60) -> AutonomousAgent
 async def _maintenance_loop(cycle_interval: int = 60):
     """Background maintenance: health checks, daily reports, periodic commits."""
     import subprocess
-    from core.git_guard import git_writes_allowed
+    from core.git_guard import main_pushes_allowed
     from core.daily_report import should_send_daily_report, send_daily_report
     from core.health_monitor import HealthMonitor
 
@@ -2021,7 +2029,7 @@ async def _maintenance_loop(cycle_interval: int = 60):
                     pass
 
             # Periodic commit every 15 cycles (~15 min) to sync runtime artifacts
-            if cycle_count % 15 == 0 and git_writes_allowed():
+            if cycle_count % 15 == 0 and main_pushes_allowed():
                 try:
                     # Only commit meaningful files, NOT autonomous_loops/ cycle noise
                     result = await asyncio.to_thread(
