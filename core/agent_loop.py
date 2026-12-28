@@ -15,7 +15,7 @@ from core.governor import get_governor
 from core.memory import get_persistent_memory
 from core.mutation_deduplicator import get_deduplicator
 from core.mutation_proposer import propose_mutation as propose_mutation_from_performance
-from core.planning import AgentPlanner
+from core.planning import AgentPlanner, stepwise_enabled
 from core.snapdeploy import SnapDeployManager
 from core.telegram import get_telegram_bot, send_council_message
 
@@ -52,10 +52,15 @@ def calculate_reward(feedback=None):
 JANITOR_CLEANUP_SIGNALS = {"bloat_detected", "stale_files", "disk_pressure"}
 
 
-def council_may_implement(risk_level: str) -> bool:
+def council_may_implement(
+    risk_level: str, proposed_changes: Optional[Dict[str, Any]] = None
+) -> bool:
     """The council acts alone only within the autonomy level; the rest waits for the operator."""
     from core.autonomy_levels import get_autonomy_controller
+    from core.mutation_safety_gate import requires_operator_approval
 
+    if requires_operator_approval(proposed_changes or {}):
+        return False
     return get_autonomy_controller().can_mutate(risk_level)
 
 
@@ -578,17 +583,22 @@ class AutonomousAgentLoop:
 
         try:
 
-            # Create a plan for the goal
+            if stepwise_enabled():
+                # One observed step at a time: each result is seen before the next step
+                plan_result = {"status": "created", "plan": {"steps": []}}
+                execution_result = await self.planner.run_goal(description)
+            else:
+                # Create a plan for the goal
 
-            plan_result = await self.planner.create_plan(description)
+                plan_result = await self.planner.create_plan(description)
 
-            if plan_result.get("status") != "created":
+                if plan_result.get("status") != "created":
 
-                raise Exception(f"Failed to create plan: {plan_result.get('error')}")
+                    raise Exception(f"Failed to create plan: {plan_result.get('error')}")
 
-            # Execute the plan
+                # Execute the plan
 
-            execution_result = await self.planner.execute_plan(plan_result)
+                execution_result = await self.planner.execute_plan(plan_result)
 
             # Verify the goal was actually achieved
 
@@ -885,7 +895,9 @@ class AutonomousAgentLoop:
                 print(f"  [{self.agent_name.upper()}] Council votes: {votes} -> {consensus}")
 
                 # If approved, implement immediately
-                if consensus == "approved" and not council_may_implement(mutation.risk_level):
+                if consensus == "approved" and not council_may_implement(
+                    mutation.risk_level, mutation.proposed_changes
+                ):
                     print(
                         f"  [{self.agent_name.upper()}] Mutation {mutation.mutation_id} approved by council; waiting for operator /approve"
                     )

@@ -138,3 +138,5 @@ core/quota_state.json
 # Scoreboard scratch space and run history
 scoreboard/workspace/
 scoreboard/results/
+checkpoints.json
+core/quota_state.json

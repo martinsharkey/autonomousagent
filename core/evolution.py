@@ -2,6 +2,7 @@ import asyncio
 import fnmatch
 import hashlib
 import json
+import os
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -383,6 +384,27 @@ class EvolutionEngine:
                     raise ValueError(f"File mutation path denied by policy: {path}")
 
         # --- Deduplication check: prevent repeated identical proposals ---
+        from core.file_changes import new_code_without_tests
+
+        untested = new_code_without_tests(proposed_changes.get("file_changes"), PROJECT_ROOT)
+        if untested and os.getenv("COUNCIL_REQUIRE_TESTS", "1") != "0":
+            mutation = Mutation(
+                agent_name=agent_name,
+                mutation_type=mutation_type,
+                description=description,
+                rationale=rationale,
+                proposed_changes=proposed_changes,
+                expected_improvement=expected_improvement,
+                risk_level=risk_level,
+            )
+            mutation.system_reject(
+                "New code needs a test in the same proposal (tests/test_<name>.py): "
+                + ", ".join(untested)
+            )
+            self._save_mutation(mutation)
+            print(f"[EVOLUTION] REJECTED: {mutation.mutation_id} - new code without a test")
+            return mutation
+
         dedup_check_dict = {
             "agent_name": agent_name,
             "mutation_type": mutation_type.value,
@@ -425,24 +447,7 @@ class EvolutionEngine:
         )
 
         pillar = self._classify_mutation_pillar(agent_name, proposed_changes, description)
-        if pillar is None:
-            mutation.system_reject(
-                "No mission alignment: mutation does not serve any core mission pillar"
-            )
-            self._save_mutation(mutation)
-            try:
-                get_deduplicator().defer_mutation(mutation, "No mission alignment")
-            except Exception:
-                pass
-            log_event(
-                "mutation_rejected",
-                agent_name,
-                "evolution",
-                {"mutation_id": mutation.mutation_id, "reason": "No mission alignment"},
-            )
-            print(f"[EVOLUTION] REJECTED: {mutation.mutation_id} - No mission alignment")
-            return mutation
-
+        # The pillar is a label for reporting. A change is judged by tests, not by wording.
         mutation.mission_pillar = pillar
         mutation.mission_description = MISSION_PILLARS.get(pillar)
 
@@ -450,26 +455,6 @@ class EvolutionEngine:
         quality_score = self.score_mutation(mutation_dict)
         mutation.quality_score = quality_score
         mutation.quality_breakdown = mutation_dict.get("quality_breakdown", {})
-
-        if quality_score < 40:
-            mutation.system_reject(f"Low quality score: {quality_score}")
-            self._save_mutation(mutation)
-            try:
-                get_deduplicator().defer_mutation(mutation, f"Low quality score: {quality_score}")
-            except Exception:
-                pass
-            log_event(
-                "mutation_rejected",
-                agent_name,
-                "evolution",
-                {
-                    "mutation_id": mutation.mutation_id,
-                    "reason": f"Low quality score: {quality_score}",
-                    "quality_score": quality_score,
-                },
-            )
-            print(f"[EVOLUTION] REJECTED: {mutation.mutation_id} - Low score: {quality_score}")
-            return mutation
 
         resource_impact = self._estimate_resource_impact(proposed_changes)
         mutation.resource_impact = resource_impact
@@ -816,6 +801,14 @@ class EvolutionEngine:
             test_result = self._run_tests_after_mutation(mutation_id)
             metrics = self._measure_performance_change(mutation_id, test_result)
             verification = self._verify_mutation_success(mutation, metrics, test_result)
+            if verification.get("success"):
+                board = self._scoreboard_gate()
+                if not board["passed"]:
+                    verification = {
+                        "success": False,
+                        "reason": f"Scoreboard score fell: {board.get('before')} -> {board.get('after')}",
+                        "scoreboard": board,
+                    }
 
             if verification.get("success"):
                 promotion = self._promote_mutation(mutation, metrics)
@@ -919,6 +912,59 @@ class EvolutionEngine:
 
             return {"success": False, "error": str(e)}
 
+    def _proposal_tests(self, mutation_id: str) -> List[str]:
+        """Test files the proposal itself brings; the gate runs them too."""
+        mutation = self.mutations.get(mutation_id)
+        changes = (mutation.proposed_changes or {}) if mutation else {}
+        files = changes.get("file_changes") if isinstance(changes, dict) else None
+        return [
+            fc["path"]
+            for fc in (files if isinstance(files, list) else [])
+            if isinstance(fc, dict)
+            and str(fc.get("path", "")).startswith("tests/")
+            and str(fc.get("path", "")).endswith(".py")
+            and fc.get("kind") != "delete"
+        ]
+
+    def _scoreboard_score(self, run: bool) -> Optional[float]:
+        """The latest scoreboard score; with run=True, measure it now first."""
+        import subprocess
+
+        if run:
+            done = subprocess.run(
+                [sys.executable, "-m", "scoreboard.run"],
+                cwd=str(PROJECT_ROOT),
+                capture_output=True,
+                text=True,
+                timeout=1800,
+            )
+            if done.returncode != 0:
+                return None
+        try:
+            latest = PROJECT_ROOT / "scoreboard" / "results" / "latest.json"
+            return float(json.loads(latest.read_text(encoding="utf-8"))["score"])
+        except Exception:
+            return None
+
+    def _scoreboard_gate(self) -> Dict[str, Any]:
+        """With COUNCIL_SCOREBOARD_GATE=1, a change must not lower the scoreboard score.
+
+        One task of slack is allowed, because a model does not answer the same way twice.
+        """
+        if os.getenv("COUNCIL_SCOREBOARD_GATE") != "1":
+            return {"passed": True, "skipped": True}
+        before = self._scoreboard_score(run=False)
+        after = self._scoreboard_score(run=True)
+        if after is None:
+            return {
+                "passed": False,
+                "before": before,
+                "after": None,
+                "reason": "scoreboard run failed",
+            }
+        passed = before is None or after >= before - 0.1
+        return {"passed": passed, "before": before, "after": after}
+
     def _run_tests_after_mutation(self, mutation_id: str) -> Dict[str, Any]:
         import subprocess
 
@@ -932,6 +978,7 @@ class EvolutionEngine:
                     "tests/test_integration.py",
                     "tests/test_council_unanimous_voting.py",
                     "tests/test_control_plane_e2e.py",
+                    *self._proposal_tests(mutation_id),
                     "-m",
                     "not live",
                     "-v",
@@ -1200,9 +1247,20 @@ class EvolutionEngine:
             proposed_changes = {}
 
         try:
-            from core.mutation_safety_gate import check_mutation_safety
+            from core.file_changes import expand_file_changes
+            from core.mutation_safety_gate import check_mutation_safety, requires_operator_approval
 
-            is_safe, reason = check_mutation_safety(proposed_changes)
+            # Small edits become whole files here, so every check sees the real result
+            expanded, reason = expand_file_changes(
+                file_changes_data if isinstance(file_changes_data, list) else [], PROJECT_ROOT
+            )
+            is_safe = expanded is not None
+            if is_safe:
+                file_changes_data = expanded
+                is_safe, reason = check_mutation_safety({"file_changes": expanded})
+            if is_safe and requires_operator_approval({"file_changes": expanded}):
+                if (getattr(mutation, "approved_by", None) or "council") == "council":
+                    is_safe, reason = False, "Critical file: needs operator approval (/approve)"
             if not is_safe:
                 result["safety_blocked"] = True
                 result["safety_reason"] = reason
@@ -1418,9 +1476,16 @@ class EvolutionEngine:
                             if module_path.endswith(".py"):
                                 module_path = module_path[:-3]
                             try:
-                                import importlib
-
-                                importlib.import_module(module_path)
+                                # A fresh interpreter in the repository: no stale modules
+                                check = subprocess.run(
+                                    [sys.executable, "-c", f"import {module_path}"],
+                                    cwd=str(PROJECT_ROOT),
+                                    capture_output=True,
+                                    text=True,
+                                    timeout=60,
+                                )
+                                if check.returncode != 0:
+                                    raise ImportError(check.stderr.strip()[-200:])
                             except Exception as import_err:
                                 result["import_warnings"] = result.get("import_warnings", [])
                                 result["import_warnings"].append(

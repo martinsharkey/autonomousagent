@@ -45,7 +45,7 @@ async def test_unusable_vote_counts_as_reject(response, tmp_path, monkeypatch):
     engine = get_evolution_engine()
     m = engine.propose_mutation(
         "autobot", MutationType.PARAMETER_ADJUSTMENT, f"vote test {tmp_path.name}",
-        f"rationale {tmp_path.name}", {"file_changes": [{"path": f"tools/{tmp_path.name}.py", "kind": "create", "content": "X = 1\n"}]},
+        f"rationale {tmp_path.name}", {"file_changes": [{"path": f"tools/{tmp_path.name}.txt", "kind": "create", "content": "x\n"}]},
         0.1, "medium")
     engine.request_approval(m.mutation_id)
     kw = {"side_effect": response} if isinstance(response, Exception) else {"return_value": response}

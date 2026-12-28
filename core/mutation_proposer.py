@@ -96,6 +96,26 @@ def _save_current_pillar(pillar: int) -> None:
         pass
 
 
+def _readable_file(path: str) -> Optional[str]:
+    """Content of a file the proposer may read and change, or None."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    if path.startswith("/") or ".." in path.split("/"):
+        return None
+    if any(path.startswith(d) for d in FILE_MUTATION_DENYLIST):
+        return None
+    if not any(path.startswith(a) or path == a for a in FILE_MUTATION_ALLOWLIST):
+        return None
+    target = root / path
+    if not target.is_file() or target.stat().st_size > 60_000:
+        return None
+    try:
+        return target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
 async def select_mission_pillar() -> int:
     current = _load_current_pillar()
     next_pillar = (current % 5) + 1
@@ -153,6 +173,9 @@ Rules:
 - Valid file paths: agents/*.py, tools/*.py, governance/*.py, microbots/*.py, tests/*.py, providers.yaml, README.md, MISSION_PURPOSE.md, MUTATIONS_ROADMAP.md, TODO.md, session_log.md, core/*.py (except forbidden files).
 - FORBIDDEN: core/agent_loop.py, core/api_router.py, core/evolution.py, core/telegram.py, council_daemon.py, core/state.py, core/graph.py, core/rollback.py, core/snapshots.py, core/checkpointer.py, core/planning.py, core/curiosity.py, core/communication.py, .env, .git, secrets/, autonomous_loops/.
 - File changes format: {{"file_changes": [{{"path": "tools/new_tool.py", "kind": "create", "content": "..."}}]}}.
+- To change an existing file, use a patch instead of resending the file: {{"path": "tools/x.py", "kind": "patch", "search": "text copied exactly from the file", "replace": "new text"}}. The search text must appear exactly once in the file.
+- If you need to see a file before changing it, return only {{"read_first": "path/to/file.py"}} and you will be shown its content.
+- A new Python file must come with a test: add tests/test_<name>.py to the same file_changes.
 - You may include `commit_message`.
 - Valid config params for this agent: {valid_params}. Put them directly inside `proposed_changes` without a `params` wrapper.
 - Do NOT propose temperature changes.
@@ -316,6 +339,7 @@ async def propose_mutation(
             ],
             temperature=0.2,
             max_tokens=2000,
+            tier="strong",
         )
         content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
         content = content.strip()
@@ -352,6 +376,29 @@ async def propose_mutation(
             return None
 
         proposal = _try_parse(content)
+
+        # The model may ask to see one file first, so it can make an exact small edit
+        wanted = proposal.get("read_first") if isinstance(proposal, dict) else None
+        if isinstance(wanted, str) and not proposal.get("proposed_changes"):
+            file_text = _readable_file(wanted)
+            proposal = {"proposed_changes": {}}
+            if file_text is not None:
+                shown = await router.route_request(
+                    messages=[
+                        {"role": "system", "content": "Return only valid JSON. No markdown."},
+                        {
+                            "role": "user",
+                            "content": f"{prompt}\n\nYou asked to read {wanted}. Its content is:\n"
+                            f"<file>\n{file_text}\n</file>\n"
+                            'Now return the proposal JSON. To change this file use kind "patch".',
+                        },
+                    ],
+                    temperature=0.2,
+                    max_tokens=2000,
+                    tier="strong",
+                )
+                shown_text = shown.get("choices", [{}])[0].get("message", {}).get("content", "")
+                proposal = _try_parse(shown_text) or {"proposed_changes": {}}
         if proposal is None:
             try:
                 router = get_llm_router()
@@ -473,10 +520,8 @@ async def propose_mutation(
         try:
             from core.mission_governor import get_mission_pillar, is_mission_aligned
 
-            if not is_mission_aligned(proposal):
-                desc = proposal.get("description", "")
-                print(f"[PROPOSER] Rejected non-aligned proposal: {desc[:80]}")
-                return None
+            # Alignment is a label now, not a filter: tests decide whether a change is kept
+            proposal["mission_aligned"] = bool(is_mission_aligned(proposal))
             if not proposal.get("mission_pillar"):
                 changes = proposal.get("proposed_changes") or {}
                 file_changes = changes.get("file_changes") or []
@@ -487,9 +532,7 @@ async def propose_mutation(
                         first_path = fc["path"]
                 if first_path:
                     proposal["mission_pillar"] = get_mission_pillar(first_path)
-            print(
-                f"[PROPOSER] Accepted mission-aligned proposal: Pillar {proposal.get('mission_pillar')}"
-            )
+            print(f"[PROPOSER] Accepted proposal: Pillar {proposal.get('mission_pillar')}")
         except Exception as exc:
             print(f"[PROPOSER] Mission alignment check error: {exc}")
 

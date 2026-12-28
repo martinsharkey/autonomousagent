@@ -30,6 +30,7 @@ ALLOWLIST_NON_CRITICAL = [
     "governance/",
     "microbots/",
     "tests/",
+    "evidence/",
     "agents/",
     "core/",
     "providers.yaml",
@@ -77,12 +78,10 @@ def _check_path_policy(changes: Dict[str, Any]) -> Tuple[bool, str, bool]:
         if not isinstance(fc, dict):
             continue
         path = fc.get("path", "")
-        kind = fc.get("kind", "modify")
-        if kind in ("modify", "replace", "delete"):
-            if not _is_path_allowed(path):
-                return False, f"Path {path} is not in the safe allowlist", False
-            if _is_approval_required(path):
-                approval_required = True
+        if not _is_path_allowed(path):
+            return False, f"Path {path} is not in the safe allowlist", False
+        if _is_approval_required(path):
+            approval_required = True
     return True, "", approval_required
 
 
@@ -176,9 +175,21 @@ def _check_imports(changes: Dict[str, Any]) -> Tuple[bool, str]:
     return True, ""
 
 
+def requires_operator_approval(changes: Dict[str, Any]) -> bool:
+    """True when a change touches a file only the operator may approve."""
+    file_changes = changes.get("file_changes") if isinstance(changes, dict) else None
+    if not isinstance(file_changes, list):
+        return False
+    return any(
+        isinstance(fc, dict) and _is_approval_required(fc.get("path", "")) for fc in file_changes
+    )
+
+
 def check_mutation_safety(mutation: Dict[str, Any]) -> Tuple[bool, str]:
-    """Return (is_safe, reason)."""
-    changes = mutation.get("proposed_changes") or {}
+    """Return (is_safe, reason). Accepts a mutation dict or its proposed_changes."""
+    changes = mutation.get("proposed_changes")
+    if not isinstance(changes, dict):
+        changes = mutation
 
     if not isinstance(changes, dict):
         return True, ""
@@ -195,9 +206,8 @@ def check_mutation_safety(mutation: Dict[str, Any]) -> Tuple[bool, str]:
     if not is_safe:
         return False, reason
 
-    is_safe, reason = _check_imports(changes)
-    if not is_safe:
-        return False, reason
+    # Imports are checked after the files are written (they may depend on each other),
+    # by the post-apply import check and the test gate.
 
     if approval_required:
         return True, "Mutation passes safety checks but requires human approval for critical file"

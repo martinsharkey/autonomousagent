@@ -68,7 +68,8 @@ def loop_with(goal):
     loop.goal_store = MagicMock()
     loop.goal_store.get_pending_goals.return_value = [goal]
     loop.planner = MagicMock()
-    loop.planner.create_plan = AsyncMock(return_value={"status": "failed", "error": "stop here"})
+    loop.planner.run_goal = AsyncMock(return_value={"status": "failed", "results": []})
+    loop.planner.verify_goal = AsyncMock(return_value={"verified": False, "confidence": 0.9, "reason": "r"})
     return loop
 
 
@@ -80,7 +81,7 @@ async def test_janitor_goal_runs_the_cleanup_instead_of_planning():
          patch("core.agent_loop.log_trajectory"):
         await loop._select_and_execute_goal("c1", __import__("datetime").datetime.utcnow())
     cleanup.assert_called_once()
-    loop.planner.create_plan.assert_not_called()
+    loop.planner.run_goal.assert_not_called()
     status_call = loop.goal_store.update_goal_status.call_args_list[-1]
     assert status_call.args[1] == "completed"
     assert "3" in status_call.kwargs["result_summary"]
@@ -91,7 +92,7 @@ async def test_architect_goal_is_planned_with_the_repository_report():
     with patch("tools.repo_janitor.generate_council_report", return_value="REPORT-MARKER"), \
          patch("core.agent_loop.send_council_message", AsyncMock()):
         await loop._select_and_execute_goal("c1", __import__("datetime").datetime.utcnow())
-    assert "REPORT-MARKER" in loop.planner.create_plan.call_args.args[0]
+    assert "REPORT-MARKER" in loop.planner.run_goal.call_args.args[0]
 
 
 def test_pending_goals_skip_work_assigned_to_another_agent(tmp_path):
