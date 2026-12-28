@@ -21,7 +21,7 @@ approve it, it is applied on its own branch, the test gate runs there, and only 
 the branch pushed and opened as a pull request for you to merge.
 
 A proposal can add files or make small edits to existing ones. The agent may ask to
-read one file first, then send a patch that must match exactly one place in it. New
+read up to three files first, then send patches that must each match exactly one place. New
 Python files must arrive with a test, and the gate runs that test. Proposals are no
 longer filtered by keyword scores.
 
@@ -125,7 +125,7 @@ and `/stop`, which halts all self-change and git writes until the daemon restart
 - How well the agents decide with a real model is unmeasured until you run the
   scoreboard.
 - Working step by step costs one model call per step, up to ten steps a goal.
-- When proposing a change an agent can read one file first, not several.
+- When proposing a change an agent can read up to three files first, in one round.
 - Run data (`trajectories/`, `agent_configs/`, `versions/` and similar) is no longer
   kept in git. It stays on the machine that produced it.
 

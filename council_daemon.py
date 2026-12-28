@@ -175,9 +175,12 @@ class CouncilDaemon:
             except Exception:
                 config_text += f"\n• {agent}: v1.0.0"
         
+        from core.git_guard import describe_change_controls
+
         return (
             f"{goal_summary}\n\n"
-            f"Autonomy: {autonomy_status['level']}\n\n"
+            f"Autonomy: {autonomy_status['level']}\n"
+            f"Self-change: {describe_change_controls()}\n\n"
             f"<b>Pending Mutations</b>\n{pending_text}\n\n"
             f"<b>Rollout State</b>\n{rollout_text}\n\n"
             f"<b>Active Config Versions</b>\n{config_text}"

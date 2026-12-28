@@ -73,3 +73,10 @@ def changes_not_paused(monkeypatch):
         resume_changes()
     except ImportError:
         pass
+
+
+@pytest.fixture(autouse=True)
+def provider_settings_in_tmp(tmp_path, monkeypatch):
+    """Benchmark results written during tests stay out of the repository."""
+    from core import provider_benchmark
+    monkeypatch.setattr(provider_benchmark, "SETTINGS_FILE", tmp_path / "provider_settings.json")
