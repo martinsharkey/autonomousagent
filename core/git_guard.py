@@ -33,6 +33,17 @@ def main_pushes_allowed() -> bool:
     return git_writes_allowed() and os.getenv("COUNCIL_PUSH_TO_MAIN") == "1"
 
 
+def describe_change_controls() -> str:
+    """One line for the operator: what the council may currently do to the repository."""
+    if _paused:
+        return "paused by /stop until the daemon restarts"
+    if main_pushes_allowed():
+        return "on, merged and pushed straight to main"
+    if git_writes_allowed():
+        return "on, offered as pull requests"
+    return "off (COUNCIL_ALLOW_GIT_WRITES is not set)"
+
+
 def open_pull_request(repo_path, branch: str, title: str, body: str, base: str = "main") -> dict:
     """Open a pull request with the GitHub CLI. Never raises."""
     try:

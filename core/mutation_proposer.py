@@ -116,6 +116,25 @@ def _readable_file(path: str) -> Optional[str]:
         return None
 
 
+MAX_FILES_TO_READ = 3
+MAX_CHARS_TO_READ = 60_000
+
+
+def _readable_files(paths: List[Any]) -> Dict[str, str]:
+    """The first few requested files the proposer may see, within a total size budget."""
+    shown: Dict[str, str] = {}
+    budget = MAX_CHARS_TO_READ
+    for path in paths:
+        if len(shown) == MAX_FILES_TO_READ:
+            break
+        text = _readable_file(path) if isinstance(path, str) else None
+        if text is None or len(text) > budget or path in shown:
+            continue
+        shown[path] = text
+        budget -= len(text)
+    return shown
+
+
 async def select_mission_pillar() -> int:
     current = _load_current_pillar()
     next_pillar = (current % 5) + 1
@@ -174,7 +193,7 @@ Rules:
 - FORBIDDEN: core/agent_loop.py, core/api_router.py, core/evolution.py, core/telegram.py, council_daemon.py, core/state.py, core/graph.py, core/rollback.py, core/snapshots.py, core/checkpointer.py, core/planning.py, core/curiosity.py, core/communication.py, .env, .git, secrets/, autonomous_loops/.
 - File changes format: {{"file_changes": [{{"path": "tools/new_tool.py", "kind": "create", "content": "..."}}]}}.
 - To change an existing file, use a patch instead of resending the file: {{"path": "tools/x.py", "kind": "patch", "search": "text copied exactly from the file", "replace": "new text"}}. The search text must appear exactly once in the file.
-- If you need to see a file before changing it, return only {{"read_first": "path/to/file.py"}} and you will be shown its content.
+- If you need to see a file before changing it, return only {{"read_first": ["path/a.py", "path/b.py"]}} (up to three files) and you will be shown their content.
 - A new Python file must come with a test: add tests/test_<name>.py to the same file_changes.
 - You may include `commit_message`.
 - Valid config params for this agent: {valid_params}. Put them directly inside `proposed_changes` without a `params` wrapper.
@@ -379,18 +398,23 @@ async def propose_mutation(
 
         # The model may ask to see one file first, so it can make an exact small edit
         wanted = proposal.get("read_first") if isinstance(proposal, dict) else None
-        if isinstance(wanted, str) and not proposal.get("proposed_changes"):
-            file_text = _readable_file(wanted)
+        if isinstance(wanted, str):
+            wanted = [wanted]
+        if isinstance(wanted, list) and not proposal.get("proposed_changes"):
+            shown_files = _readable_files(wanted)
             proposal = {"proposed_changes": {}}
-            if file_text is not None:
+            if shown_files:
+                blocks = "\n".join(
+                    f'<file path="{path}">\n{text}\n</file>' for path, text in shown_files.items()
+                )
                 shown = await router.route_request(
                     messages=[
                         {"role": "system", "content": "Return only valid JSON. No markdown."},
                         {
                             "role": "user",
-                            "content": f"{prompt}\n\nYou asked to read {wanted}. Its content is:\n"
-                            f"<file>\n{file_text}\n</file>\n"
-                            'Now return the proposal JSON. To change this file use kind "patch".',
+                            "content": f"{prompt}\n\nYou asked to read {', '.join(shown_files)}.\n"
+                            f"{blocks}\n"
+                            'Now return the proposal JSON. To change these files use kind "patch".',
                         },
                     ],
                     temperature=0.2,

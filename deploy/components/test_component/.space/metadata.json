@@ -1,6 +1,0 @@
-{
-  "title": "test_component",
-  "sdk": "docker",
-  "sdk_version": "latest",
-  "app_file": "app.py"
-}

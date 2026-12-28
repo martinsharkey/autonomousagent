@@ -140,3 +140,6 @@ scoreboard/workspace/
 scoreboard/results/
 checkpoints.json
 core/quota_state.json
+
+# Generated deployment packages
+deploy/components/
